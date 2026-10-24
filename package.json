@@ -1,0 +1,20 @@
+{
+  "name": "dehound",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "DEHOUND Field Intelligence by Anonymous-beta (Chinedu)",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/core": "^7.4.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.3",
+    "vite": "^6.4.1"
+  }
+}
