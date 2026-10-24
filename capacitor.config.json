@@ -1,0 +1,9 @@
+{
+  "appId": "ng.anonymousbeta.dehound",
+  "appName": "DEHOUND",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  }
+}
