@@ -1,0 +1,130 @@
+name: DEHOUND Android APK
+
+on:
+  workflow_dispatch:
+
+  push:
+    branches:
+      - main
+
+    paths:
+      - "index.html"
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - "capacitor.config.json"
+      - ".github/workflows/android.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dehound-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Build DEHOUND APK
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Validate application configuration
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+
+          const pkg = JSON.parse(
+            fs.readFileSync('package.json', 'utf8')
+          );
+
+          const capacitor = JSON.parse(
+            fs.readFileSync('capacitor.config.json', 'utf8')
+          );
+
+          if (!pkg.scripts?.build) {
+            throw new Error('Missing npm build script');
+          }
+
+          if (!capacitor.appId || !capacitor.appName) {
+            throw new Error('Missing Capacitor application identity');
+          }
+
+          if (!fs.existsSync('index.html')) {
+            throw new Error('index.html is missing');
+          }
+
+          if (!fs.existsSync('src/main.js')) {
+            throw new Error('src/main.js is missing');
+          }
+
+          if (!fs.existsSync('src/style.css')) {
+            throw new Error('src/style.css is missing');
+          }
+
+          console.log('DEHOUND configuration checks passed.');
+          NODE
+
+      - name: Build web application
+        run: npm run build
+
+      - name: Verify generated web assets
+        run: |
+          test -s dist/index.html
+
+          echo "Web application build completed."
+
+      - name: Generate Android project
+        run: npx cap add android
+
+      - name: Synchronize Android project
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+
+          ./gradlew \
+            assembleDebug \
+            --no-daemon \
+            --stacktrace
+
+      - name: Verify APK exists
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+
+          if [ ! -s "$APK" ]; then
+            echo "APK was not generated."
+            exit 1
+          fi
+
+          ls -lh "$APK"
+
+      - name: Upload DEHOUND APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DEHOUND-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
