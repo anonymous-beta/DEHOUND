@@ -224,23 +224,3 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-
-### Important
-
-This workflow fixes the missing npm lockfile cache issue by explicitly disabling automatic package-manager caching. The official [`setup-node` documentation]([GitHub setup-node documentation](https://github.com/actions/setup-node/blob/main/docs/advanced-usage.md?plain=1&utm_source=chatgpt.com)) explains why caching requires a suitable lockfile.
-
-However, **this workflow cannot compensate for missing or incompatible application files**. It expects DEHOUND to have a working `package.json` with a `build` script, Capacitor dependencies, a valid Capacitor configuration, and an Android project that Gradle can build.
-
-### Install it through GitHub Web IDE
-
-1. Open your [`DEHOUND repository`]([DEHOUND on GitHub](https://github.com/anonymous-beta/DEHOUND?utm_source=chatgpt.com)).
-2. Open `.github/workflows/build-apk.yml`.
-3. Tap the pencil icon to edit the file.
-4. Replace the entire file with the workflow above.
-5. Commit the changes.
-6. Open **Actions → DEHOUND Android APK Build → Run workflow**.
-7. When the run succeeds, open its summary and download the `DEHOUND-debug-APK` artifact.
-
-**One important distinction:** this creates a debug APK for testing and installation; it does not create a signed production-release APK.
-
-If the next run fails, send me the **first actual `Error:` or `##[error]` section**, not just the warning. The next fix needs to match DEHOUND's real project structure rather than guessing at files that may not exist.
