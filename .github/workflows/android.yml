@@ -1,130 +1,246 @@
-name: DEHOUND Android APK
+name: DEHOUND Android APK Build
 
 on:
   workflow_dispatch:
-
   push:
     branches:
       - main
-
-    paths:
-      - "index.html"
-      - "src/**"
-      - "package.json"
-      - "package-lock.json"
-      - "capacitor.config.json"
-      - ".github/workflows/android.yml"
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
 
 permissions:
   contents: read
 
 concurrency:
-  group: dehound-android-${{ github.ref }}
+  group: dehound-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build-apk:
-    name: Build DEHOUND APK
-
+  build:
+    name: Build Android APK
     runs-on: ubuntu-latest
-
     timeout-minutes: 30
 
     steps:
-      - name: Checkout repository
+      - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Install Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
+          package-manager-cache: false
 
-      - name: Install Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
-
-      - name: Validate application configuration
+      - name: Inspect project structure
+        shell: bash
         run: |
-          node --input-type=module <<'NODE'
-          import fs from 'node:fs';
+          set -euo pipefail
 
-          const pkg = JSON.parse(
-            fs.readFileSync('package.json', 'utf8')
-          );
+          echo "Checking DEHOUND project files..."
 
-          const capacitor = JSON.parse(
-            fs.readFileSync('capacitor.config.json', 'utf8')
-          );
-
-          if (!pkg.scripts?.build) {
-            throw new Error('Missing npm build script');
-          }
-
-          if (!capacitor.appId || !capacitor.appName) {
-            throw new Error('Missing Capacitor application identity');
-          }
-
-          if (!fs.existsSync('index.html')) {
-            throw new Error('index.html is missing');
-          }
-
-          if (!fs.existsSync('src/main.js')) {
-            throw new Error('src/main.js is missing');
-          }
-
-          if (!fs.existsSync('src/style.css')) {
-            throw new Error('src/style.css is missing');
-          }
-
-          console.log('DEHOUND configuration checks passed.');
-          NODE
-
-      - name: Build web application
-        run: npm run build
-
-      - name: Verify generated web assets
-        run: |
-          test -s dist/index.html
-
-          echo "Web application build completed."
-
-      - name: Generate Android project
-        run: npx cap add android
-
-      - name: Synchronize Android project
-        run: npx cap sync android
-
-      - name: Build debug APK
-        working-directory: android
-        run: |
-          chmod +x gradlew
-
-          ./gradlew \
-            assembleDebug \
-            --no-daemon \
-            --stacktrace
-
-      - name: Verify APK exists
-        run: |
-          APK="android/app/build/outputs/apk/debug/app-debug.apk"
-
-          if [ ! -s "$APK" ]; then
-            echo "APK was not generated."
+          if [[ ! -f package.json ]]; then
+            echo "::error::package.json was not found in the repository root."
+            echo "The workflow expects the web application package.json at the root."
             exit 1
           fi
 
-          ls -lh "$APK"
+          echo "Repository root:"
+          pwd
+
+          echo "Project files:"
+          ls -la
+
+          echo "Package configuration:"
+          node -e "
+            const p = require('./package.json');
+            console.log(JSON.stringify({
+              name: p.name,
+              scripts: p.scripts || {},
+              dependencies: p.dependencies || {},
+              devDependencies: p.devDependencies || {}
+            }, null, 2));
+          "
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -f package-lock.json ]]; then
+            echo "Installing from package-lock.json..."
+            npm ci
+          elif [[ -f npm-shrinkwrap.json ]]; then
+            echo "Installing from npm-shrinkwrap.json..."
+            npm ci
+          else
+            echo "No npm lockfile exists. Installing from package.json..."
+            npm install --no-audit --no-fund
+          fi
+
+      - name: Run available project checks
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if node -e "
+            const p = require('./package.json');
+            process.exit(p.scripts && p.scripts.lint ? 0 : 1);
+          "; then
+            echo "Running lint..."
+            npm run lint
+          else
+            echo "No lint script configured; skipping."
+          fi
+
+          if node -e "
+            const p = require('./package.json');
+            process.exit(p.scripts && p.scripts.test ? 0 : 1);
+          "; then
+            echo "Running tests..."
+            npm test -- --run
+          else
+            echo "No test script configured; skipping."
+          fi
+
+      - name: Build web application
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if node -e "
+            const p = require('./package.json');
+            process.exit(p.scripts && p.scripts.build ? 0 : 1);
+          "; then
+            npm run build
+          else
+            echo "::error::No build script exists in package.json."
+            echo "Add a valid build script for the actual DEHOUND application."
+            exit 1
+          fi
+
+      - name: Verify Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ ! -f capacitor.config.json && ! -f capacitor.config.ts && ! -f capacitor.config.js ]]; then
+            echo "::error::No Capacitor configuration was found."
+            echo "The repository must contain a working Android packaging setup."
+            exit 1
+          fi
+
+          if [[ ! -d android ]]; then
+            echo "Android project directory not found. Attempting Capacitor Android setup..."
+
+            if ! npm ls @capacitor/core --depth=0 >/dev/null 2>&1; then
+              echo "::error::@capacitor/core is not installed."
+              exit 1
+            fi
+
+            if ! npm ls @capacitor/cli --depth=0 >/dev/null 2>&1; then
+              echo "::error::@capacitor/cli is not installed."
+              exit 1
+            fi
+
+            if ! npm ls @capacitor/android --depth=0 >/dev/null 2>&1; then
+              echo "::error::@capacitor/android is not installed."
+              exit 1
+            fi
+
+            npx cap add android
+          fi
+
+          echo "Android project detected."
+          ls -la android
+
+      - name: Sync Capacitor
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          npx cap sync android
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Validate Gradle wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ ! -f android/gradlew ]]; then
+            echo "::error::android/gradlew is missing."
+            echo "The Android project must include its Gradle wrapper."
+            exit 1
+          fi
+
+          chmod +x android/gradlew
+
+          if [[ ! -f android/gradle/wrapper/gradle-wrapper.properties ]]; then
+            echo "::error::Gradle wrapper properties are missing."
+            exit 1
+          fi
+
+          echo "Gradle wrapper files found."
+
+      - name: Build debug APK
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ./gradlew --no-daemon --stacktrace assembleDebug
+
+      - name: Verify APK output
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          APK_PATH="android/app/build/outputs/apk/debug/app-debug.apk"
+
+          if [[ ! -s "$APK_PATH" ]]; then
+            echo "::error::The build finished without producing a non-empty APK."
+            echo "Searching Android build outputs for diagnostics..."
+            find android -type f -path '*/build/outputs/*' -print || true
+            exit 1
+          fi
+
+          echo "APK successfully generated:"
+          ls -lh "$APK_PATH"
+
+          sha256sum "$APK_PATH"
 
       - name: Upload DEHOUND APK
         uses: actions/upload-artifact@v4
         with:
-          name: DEHOUND-debug-apk
+          name: DEHOUND-debug-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+### Important
+
+This workflow fixes the missing npm lockfile cache issue by explicitly disabling automatic package-manager caching. The official [`setup-node` documentation]([GitHub setup-node documentation](https://github.com/actions/setup-node/blob/main/docs/advanced-usage.md?plain=1&utm_source=chatgpt.com)) explains why caching requires a suitable lockfile.
+
+However, **this workflow cannot compensate for missing or incompatible application files**. It expects DEHOUND to have a working `package.json` with a `build` script, Capacitor dependencies, a valid Capacitor configuration, and an Android project that Gradle can build.
+
+### Install it through GitHub Web IDE
+
+1. Open your [`DEHOUND repository`]([DEHOUND on GitHub](https://github.com/anonymous-beta/DEHOUND?utm_source=chatgpt.com)).
+2. Open `.github/workflows/build-apk.yml`.
+3. Tap the pencil icon to edit the file.
+4. Replace the entire file with the workflow above.
+5. Commit the changes.
+6. Open **Actions → DEHOUND Android APK Build → Run workflow**.
+7. When the run succeeds, open its summary and download the `DEHOUND-debug-APK` artifact.
+
+**One important distinction:** this creates a debug APK for testing and installation; it does not create a signed production-release APK.
+
+If the next run fails, send me the **first actual `Error:` or `##[error]` section**, not just the warning. The next fix needs to match DEHOUND's real project structure rather than guessing at files that may not exist.
