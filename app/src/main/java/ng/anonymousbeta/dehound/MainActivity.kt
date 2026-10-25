@@ -1,13 +1,14 @@
 package ng.anonymousbeta.dehound
 
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,139 +17,70 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import ng.anonymousbeta.dehound.services.ModuleService
+import ng.anonymousbeta.dehound.updates.ReleaseInfo
+import ng.anonymousbeta.dehound.updates.UpdateScheduler
+import ng.anonymousbeta.dehound.updates.UpdateService
 
-private val Background = Color(0xFF10120F)
-private val SurfaceDark = Color(0xFF171A16)
-private val SurfaceRaised = Color(0xFF1D211B)
-private val Border = Color(0xFF30372C)
-private val Accent = Color(0xFFB8F36B)
-private val TextPrimary = Color(0xFFF0F2EA)
-private val TextSecondary = Color(0xFFA0A79A)
-private val TextMuted = Color(0xFF747C70)
-private val Danger = Color(0xFFFF8B82)
+private val Background = Color(0xFF0B0D0C)
+private val Panel = Color(0xFF151916)
+private val PanelRaised = Color(0xFF1D241F)
+private val Accent = Color(0xFFB7F34A)
+private val TextPrimary = Color(0xFFF1F4EE)
+private val TextSecondary = Color(0xFF9BA69B)
+private val BorderColor = Color(0xFF303A31)
+private val Danger = Color(0xFFFF7777)
 
-private data class DehoundModule(
-    val id: String,
-    val number: String,
-    val title: String,
-    val description: String,
-    val label: String,
-    val placeholder: String,
-    val action: String,
-    val icon: String,
-    val requiresInput: Boolean = true
-)
-
-private val modules = listOf(
-    DehoundModule(
-        id = "email",
-        number = "01",
-        title = "Email intelligence",
-        description = "Review available public signals for an email address.",
-        label = "EMAIL ADDRESS",
-        placeholder = "name@example.com",
-        action = "Run email scan",
-        icon = "@"
-    ),
-    DehoundModule(
-        id = "threat",
-        number = "02",
-        title = "Threat scanner",
-        description = "Inspect a supported domain, IP address or URL.",
-        label = "PUBLIC INDICATOR",
-        placeholder = "example.com",
-        action = "Scan indicator",
-        icon = "⌁"
-    ),
-    DehoundModule(
-        id = "phone",
-        number = "03",
-        title = "Nigerian phone lookup",
-        description = "Look up available information for a Nigerian number.",
-        label = "PHONE NUMBER",
-        placeholder = "+2348012345678",
-        action = "Look up number",
-        icon = "⌕"
-    ),
-    DehoundModule(
-        id = "ip",
-        number = "04",
-        title = "Public IP",
-        description = "Retrieve the public IP address reported by the service.",
-        label = "CONNECTION CHECK",
-        placeholder = "No input required",
-        action = "Check public IP",
-        icon = "◎",
-        requiresInput = false
-    ),
-    DehoundModule(
-        id = "username",
-        number = "05",
-        title = "Username search",
-        description = "Check selected public profile URLs for a username lead.",
-        label = "USERNAME",
-        placeholder = "Enter a username",
-        action = "Check profiles",
-        icon = "#"
-    ),
-    DehoundModule(
-        id = "webpage",
-        number = "06",
-        title = "Page inspector",
-        description = "Inspect a public page and review available metadata.",
-        label = "PUBLIC WEBPAGE",
-        placeholder = "https://example.com",
-        action = "Inspect page",
-        icon = "↗"
-    ),
-    DehoundModule(
-        id = "research",
-        number = "07",
-        title = "Web research",
-        description = "Prepare targeted searches for a research topic.",
-        label = "RESEARCH QUERY",
-        placeholder = "Topic or public-source lead",
-        action = "Prepare research",
-        icon = "⌗"
-    )
+private val DehoundColors = darkColorScheme(
+    primary = Accent,
+    onPrimary = Background,
+    secondary = Color(0xFF87B92C),
+    background = Background,
+    onBackground = TextPrimary,
+    surface = Panel,
+    onSurface = TextPrimary,
+    error = Danger
 )
 
 class MainActivity : ComponentActivity() {
@@ -156,594 +88,694 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        enableEdgeToEdge()
-
-        window.statusBarColor = android.graphics.Color.rgb(
-            16, 18, 15
-        )
-
-        window.navigationBarColor = android.graphics.Color.rgb(
-            16, 18, 15
-        )
-
         setContent {
-            DehoundApp()
+            MaterialTheme(colorScheme = DehoundColors) {
+                val notificationPermissionLauncher =
+                    rememberLauncherForActivityResult(
+                        contract = ActivityResultContracts.RequestPermission()
+                    ) { granted ->
+                        if (granted) {
+                            UpdateScheduler.schedule(applicationContext)
+                            UpdateScheduler.checkNow(applicationContext)
+                        }
+                    }
+
+                LaunchedEffect(Unit) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notificationPermissionLauncher.launch(
+                            Manifest.permission.POST_NOTIFICATIONS
+                        )
+                    } else {
+                        UpdateScheduler.schedule(applicationContext)
+                        UpdateScheduler.checkNow(applicationContext)
+                    }
+                }
+
+                DEHOUNDApp(
+                    onOpenResearch = { query ->
+                        openBrowser(
+                            "https://www.google.com/search?q=${Uri.encode(query)}"
+                        )
+                    },
+                    onOpenWebsite = { url ->
+                        openBrowser(url)
+                    },
+                    onCheckUpdates = {
+                        UpdateScheduler.checkNow(applicationContext)
+                    }
+                )
+            }
+        }
+    }
+
+    private fun openBrowser(url: String) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            startActivity(intent)
+        } catch (_: Exception) {
+            // Keep the app alive if no browser can handle the URL.
         }
     }
 }
 
+private data class ToolDefinition(
+    val id: String,
+    val title: String,
+    val category: String,
+    val description: String,
+    val inputLabel: String,
+    val placeholder: String,
+    val icon: String
+)
+
+private val tools = listOf(
+    ToolDefinition(
+        id = "email",
+        title = "Email OSINT",
+        category = "IDENTITY",
+        description = "Check an email address using the configured email intelligence service.",
+        inputLabel = "Email address",
+        placeholder = "name@example.com",
+        icon = "@"
+    ),
+    ToolDefinition(
+        id = "phone",
+        title = "Nigerian Number",
+        category = "IDENTITY",
+        description = "Submit a Nigerian mobile number to the configured lookup service.",
+        inputLabel = "Phone number",
+        placeholder = "08012345678 or 2348012345678",
+        icon = "TEL"
+    ),
+    ToolDefinition(
+        id = "threat",
+        title = "Threat Scanner",
+        category = "THREAT INTELLIGENCE",
+        description = "Submit a URL, domain, IP address, or other indicator to the configured threat API.",
+        inputLabel = "Indicator",
+        placeholder = "https://example.com",
+        icon = "!"
+    ),
+    ToolDefinition(
+        id = "ip",
+        title = "Public IP",
+        category = "NETWORK",
+        description = "Retrieve the public IP address visible to the configured IP service.",
+        inputLabel = "No input required",
+        placeholder = "",
+        icon = "IP"
+    ),
+    ToolDefinition(
+        id = "username",
+        title = "Username Search",
+        category = "IDENTITY",
+        description = "Check public profile URLs across selected platforms. A reachable profile is not proof of identity.",
+        inputLabel = "Username",
+        placeholder = "anonymous_beta",
+        icon = "ID"
+    ),
+    ToolDefinition(
+        id = "page",
+        title = "Page Inspector",
+        category = "WEB INTELLIGENCE",
+        description = "Inspect basic metadata from a public HTTPS page.",
+        inputLabel = "HTTPS page URL",
+        placeholder = "https://example.com",
+        icon = "WEB"
+    ),
+    ToolDefinition(
+        id = "research",
+        title = "Web Research",
+        category = "RESEARCH",
+        description = "Open a browser search for public information related to your investigation.",
+        inputLabel = "Search query",
+        placeholder = "Search public sources...",
+        icon = "Q"
+    )
+)
+
 @Composable
-private fun DehoundApp() {
-    var selectedId by rememberSaveable {
-        mutableStateOf("email")
-    }
-
-    var input by rememberSaveable {
-        mutableStateOf("")
-    }
-
-    var isLoading by rememberSaveable {
-        mutableStateOf(false)
-    }
-
-    var showAbout by rememberSaveable {
-        mutableStateOf(false)
-    }
-
-    var reportTitle by rememberSaveable {
-        mutableStateOf("Awaiting first report")
-    }
-
-    var reportBody by rememberSaveable {
-        mutableStateOf(
-            "Choose a module to begin. " +
-                "Results will appear here when the module is connected."
-        )
-    }
-
-    var errorMessage by rememberSaveable {
-        mutableStateOf("")
-    }
-
-    val selectedModule = modules.first {
-        it.id == selectedId
-    }
+private fun DEHOUNDApp(
+    onOpenResearch: (String) -> Unit,
+    onOpenWebsite: (String) -> Unit,
+    onCheckUpdates: () -> Unit
+) {
+    var selectedTool by remember { mutableStateOf<ToolDefinition?>(null) }
+    var input by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    var releaseInfo by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var updateMessage by remember { mutableStateOf("Automatic release checks are enabled when notifications are allowed.") }
+    var updateLoading by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
 
-    MaterialTheme {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Background
+    LaunchedEffect(Unit) {
+        try {
+            releaseInfo = UpdateService().checkLatestRelease()
+        } catch (_: Exception) {
+            // A failed update check must never prevent the dashboard from opening.
+        }
+    }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
+        containerColor = Background
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Background)
+                .padding(padding)
+                .padding(horizontal = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(
-                        horizontal = 20.dp,
-                        vertical = 30.dp
-                    )
-            ) {
-                Header(
-                    onAbout = {
-                        showAbout = !showAbout
-                    }
-                )
-
-                Spacer(Modifier.height(28.dp))
-
-                if (showAbout) {
-                    AboutCard(
-                        onClose = {
-                            showAbout = false
-                        }
-                    )
-
-                    Spacer(Modifier.height(20.dp))
-                }
-
-                Hero()
-
-                Spacer(Modifier.height(30.dp))
-
-                SectionLabel(
-                    eyebrow = "FIELD TOOLS",
-                    title = "Choose a module"
-                )
-
+            item {
                 Spacer(Modifier.height(14.dp))
+                Header()
+            }
 
-                modules.chunked(2).forEach { rowModules ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        rowModules.forEach { module ->
-                            Box(
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                ModuleCard(
-                                    module = module,
-                                    selected = module.id == selectedId,
-                                    onClick = {
-                                        selectedId = module.id
-                                        input = ""
-                                        errorMessage = ""
-                                        reportTitle =
-                                            "Awaiting first report"
-                                        reportBody =
-                                            "Run this module to populate its report."
+            item {
+                HeroCard(
+                    updateAvailable = releaseInfo?.updateAvailable == true,
+                    onCheckUpdates = {
+                        if (!updateLoading) {
+                            updateLoading = true
+                            updateMessage = "Checking GitHub releases…"
+
+                            scope.launch {
+                                try {
+                                    val latest = UpdateService().checkLatestRelease()
+                                    releaseInfo = latest
+                                    updateMessage = if (latest.updateAvailable) {
+                                        "Update ${latest.version} is available."
+                                    } else {
+                                        "You're using the latest published release, or no newer release is available."
                                     }
-                                )
+                                    onCheckUpdates()
+                                } catch (e: Exception) {
+                                    updateMessage = "Update check failed: ${e.message ?: "network error"}"
+                                } finally {
+                                    updateLoading = false
+                                }
                             }
                         }
-
-                        if (rowModules.size == 1) {
-                            Spacer(Modifier.weight(1f))
-                        }
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-                }
-
-                Spacer(Modifier.height(20.dp))
-
-                SectionLabel(
-                    eyebrow = "ACTIVE WORKSPACE / ${selectedModule.number}",
-                    title = selectedModule.title
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                Text(
-                    text = selectedModule.description,
-                    color = TextSecondary,
-                    fontSize = 13.sp,
-                    lineHeight = 20.sp
-                )
-
-                Spacer(Modifier.height(20.dp))
-
-                InputPanel(
-                    module = selectedModule,
-                    input = input,
-                    onInputChange = {
-                        input = it
-                        errorMessage = ""
                     },
-                    loading = isLoading,
-                    errorMessage = errorMessage,
-                    onRun = {
-                        if (
-                            selectedModule.requiresInput &&
-                            input.isBlank()
-                        ) {
-                            errorMessage =
-                                "Enter a value before running this module."
-                        } else {
-                            /*
-                             * Deliberately do not report success here.
-                             *
-                             * The native API layer is added in the
-                             * next implementation batch.
-                             */
-                            errorMessage =
-                                "This module's native service adapter " +
-                                    "has not been connected yet. " +
-                                    "No request was sent."
+                    updateLoading = updateLoading,
+                    updateMessage = updateMessage,
+                    releaseInfo = releaseInfo,
+                    onOpenWebsite = onOpenWebsite
+                )
+            }
 
-                            reportTitle = "Module not connected"
-                            reportBody =
-                                "DEHOUND is being migrated to native Kotlin. " +
-                                    "This module will become available after " +
-                                    "its service adapter and response handling " +
-                                    "are implemented and tested."
-                        }
+            item {
+                SectionHeading(
+                    title = "INTELLIGENCE SUITE",
+                    subtitle = "Choose a tool to begin"
+                )
+            }
+
+            items(tools.size) { index ->
+                val tool = tools[index]
+                ToolCard(
+                    tool = tool,
+                    selected = selectedTool?.id == tool.id,
+                    onClick = {
+                        selectedTool = if (selectedTool?.id == tool.id) null else tool
+                        input = ""
+                        result = ""
+                        error = ""
                     }
                 )
+            }
 
-                Spacer(Modifier.height(20.dp))
+            if (selectedTool != null) {
+                item {
+                    ToolRunnerCard(
+                        tool = selectedTool!!,
+                        input = input,
+                        onInputChange = { input = it },
+                        loading = loading,
+                        result = result,
+                        error = error,
+                        onRun = {
+                            val tool = selectedTool ?: return@ToolRunnerCard
 
-                AnimatedContent(
-                    targetState = reportTitle,
-                    transitionSpec = {
-                        fadeIn() togetherWith fadeOut()
-                    },
-                    label = "report-transition"
-                ) { title ->
-                    ReportCard(
-                        title = title,
-                        body = reportBody,
-                        loading = isLoading
+                            if (tool.id == "research") {
+                                if (input.isBlank()) {
+                                    error = "Enter a search query first."
+                                } else {
+                                    onOpenResearch(input.trim())
+                                }
+                            } else {
+                                loading = true
+                                result = ""
+                                error = ""
+
+                                scope.launch {
+                                    try {
+                                        result = ModuleService().run(
+                                            module = tool.id,
+                                            input = input.trim()
+                                        )
+                                    } catch (e: Exception) {
+                                        error = e.message
+                                            ?: "The request could not be completed."
+                                    } finally {
+                                        loading = false
+                                    }
+                                }
+                            }
+                        }
                     )
                 }
+            }
 
-                Spacer(Modifier.height(20.dp))
+            item {
+                AboutCard(
+                    onOpenWebsite = onOpenWebsite,
+                    onCheckUpdates = {
+                        onCheckUpdates()
+                        updateMessage = "Update check requested. See the release status above."
+                    }
+                )
+            }
 
-                ResponsibleUseNotice()
-
-                Spacer(Modifier.height(22.dp))
-
-                Footer()
-
-                Spacer(Modifier.height(18.dp))
+            item {
+                Text(
+                    text = "DEHOUND • COMMUNITY EDITION • v1.0.0",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    color = TextSecondary,
+                    fontSize = 10.sp,
+                    letterSpacing = 1.4.sp
+                )
             }
         }
     }
 }
 
 @Composable
-private fun Header(
-    onAbout: () -> Unit
-) {
+private fun Header() {
     Row(
         modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .background(
-                    Accent,
-                    RoundedCornerShape(13.dp)
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "D.",
-                color = Background,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Black
-            )
-        }
-
-        Spacer(Modifier.width(12.dp))
-
-        Column(
-            modifier = Modifier.weight(1f)
-        ) {
-            Text(
-                text = "DEHOUND",
-                color = TextPrimary,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.5.sp
-            )
-
-            Text(
-                text = "FIELD INTELLIGENCE",
-                color = TextMuted,
-                fontSize = 9.sp,
-                letterSpacing = 1.5.sp
-            )
-        }
-
-        TextButton(
-            onClick = onAbout
-        ) {
-            Text(
-                text = "ABOUT",
-                color = Accent,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
-}
-
-@Composable
-private fun Hero() {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                SurfaceDark,
-                RoundedCornerShape(20.dp)
-            )
-            .border(
-                1.dp,
-                Border,
-                RoundedCornerShape(20.dp)
-            )
-            .padding(23.dp)
-    ) {
-        Text(
-            text = "INDEPENDENT RESEARCH / ORGANIZED EVIDENCE",
-            color = Accent,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.1.sp
-        )
-
-        Spacer(Modifier.height(17.dp))
-
-        Text(
-            text = "FOLLOW THE",
-            color = TextPrimary,
-            fontSize = 30.sp,
-            lineHeight = 35.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = (-1).sp
-        )
-
-        Text(
-            text = "TRAIL.",
-            color = Accent,
-            fontSize = 40.sp,
-            lineHeight = 44.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = (-1.5).sp
-        )
-
-        Spacer(Modifier.height(14.dp))
-
-        Text(
-            text = "A native research workspace built to help you " +
-                "investigate public information and organize findings.",
-            color = TextSecondary,
-            fontSize = 13.sp,
-            lineHeight = 21.sp
-        )
-
-        Spacer(Modifier.height(20.dp))
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(7.dp)
-                    .background(
-                        Accent,
-                        CircleShape
-                    )
-            )
+                    .size(46.dp)
+                    .background(Accent, RoundedCornerShape(14.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "D",
+                    color = Background,
+                    fontSize = 27.sp,
+                    fontWeight = FontWeight.Black
+                )
+            }
 
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(12.dp))
 
-            Text(
-                text = "NATIVE ANDROID EDITION",
-                color = TextMuted,
-                fontSize = 9.sp,
-                letterSpacing = 1.sp
-            )
+            Column {
+                Text(
+                    text = "DEHOUND",
+                    color = TextPrimary,
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 2.sp
+                )
+                Text(
+                    text = "PUBLIC INTELLIGENCE TOOLKIT",
+                    color = TextSecondary,
+                    fontSize = 9.sp,
+                    letterSpacing = 1.3.sp
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .background(PanelRaised, CircleShape)
+                .border(1.dp, BorderColor, CircleShape)
+                .padding(horizontal = 10.dp, vertical = 7.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .background(Accent, CircleShape)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "READY",
+                    color = Accent,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun SectionLabel(
-    eyebrow: String,
-    title: String
+private fun HeroCard(
+    updateAvailable: Boolean,
+    onCheckUpdates: () -> Unit,
+    updateLoading: Boolean,
+    updateMessage: String,
+    releaseInfo: ReleaseInfo?,
+    onOpenWebsite: (String) -> Unit
 ) {
-    Column {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        shape = RoundedCornerShape(22.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, BorderColor)
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "INVESTIGATE WITH INTENT.",
+                color = Accent,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.8.sp
+            )
+
+            Text(
+                text = "Follow the signal.\nVerify the evidence.",
+                color = TextPrimary,
+                fontSize = 27.sp,
+                lineHeight = 33.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Text(
+                text = "A compact toolkit for public-source research and basic indicator checks. Use it responsibly and verify findings before drawing conclusions.",
+                color = TextSecondary,
+                fontSize = 13.sp,
+                lineHeight = 20.sp
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StatTile(
+                    modifier = Modifier.weight(1f),
+                    value = "07",
+                    label = "TOOLS"
+                )
+                StatTile(
+                    modifier = Modifier.weight(1f),
+                    value = "OSINT",
+                    label = "FOCUS"
+                )
+                StatTile(
+                    modifier = Modifier.weight(1f),
+                    value = "LIVE",
+                    label = "NETWORK"
+                )
+            }
+
+            Spacer(Modifier.height(2.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = if (updateAvailable) "UPDATE AVAILABLE" else "APP UPDATES",
+                    color = if (updateAvailable) Accent else TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp
+                )
+
+                Spacer(Modifier.weight(1f))
+
+                Button(
+                    onClick = onCheckUpdates,
+                    enabled = !updateLoading,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Accent,
+                        contentColor = Background
+                    )
+                ) {
+                    if (updateLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = Background
+                        )
+                    } else {
+                        Text("CHECK", fontWeight = FontWeight.Black)
+                    }
+                }
+            }
+
+            Text(
+                text = updateMessage,
+                color = TextSecondary,
+                fontSize = 11.sp,
+                lineHeight = 16.sp
+            )
+
+            if (releaseInfo?.updateAvailable == true) {
+                TextButton(
+                    onClick = {
+                        onOpenWebsite(
+                            releaseInfo.releaseUrl.ifBlank {
+                                "https://github.com/anonymous-beta/DEHOUND/releases"
+                            }
+                        )
+                    }
+                ) {
+                    Text("VIEW RELEASE  ↗", color = Accent)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatTile(
+    modifier: Modifier = Modifier,
+    value: String,
+    label: String
+) {
+    Column(
+        modifier = modifier
+            .background(PanelRaised, RoundedCornerShape(12.dp))
+            .border(1.dp, BorderColor, RoundedCornerShape(12.dp))
+            .padding(12.dp)
+    ) {
         Text(
-            text = eyebrow.uppercase(),
+            value,
             color = Accent,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.4.sp
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Black
         )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            label,
+            color = TextSecondary,
+            fontSize = 9.sp,
+            letterSpacing = 1.sp
+        )
+    }
+}
 
-        Spacer(Modifier.height(5.dp))
-
+@Composable
+private fun SectionHeading(
+    title: String,
+    subtitle: String
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             text = title,
             color = TextPrimary,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.5).sp
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 1.6.sp
+        )
+        Text(
+            text = subtitle,
+            color = TextSecondary,
+            fontSize = 12.sp
         )
     }
 }
 
 @Composable
-private fun ModuleCard(
-    module: DehoundModule,
+private fun ToolCard(
+    tool: ToolDefinition,
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val cardColor =
-        if (selected) SurfaceRaised else SurfaceDark
-
-    val borderColor =
-        if (selected) Accent else Border
-
-    Column(
+    Card(
         modifier = Modifier
             .fillMaxWidth()
-            .height(150.dp)
-            .background(
-                cardColor,
-                RoundedCornerShape(14.dp)
-            )
-            .border(
-                width = if (selected) 1.5.dp else 1.dp,
-                color = borderColor,
-                shape = RoundedCornerShape(14.dp)
-            )
-            .clickable(onClick = onClick)
-            .padding(13.dp)
+            .clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) PanelRaised else Panel
+        ),
+        shape = RoundedCornerShape(17.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) Accent else BorderColor
+        )
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.padding(15.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(33.dp)
+                    .size(44.dp)
                     .background(
-                        if (selected) Accent else SurfaceRaised,
-                        RoundedCornerShape(9.dp)
+                        if (selected) Accent else PanelRaised,
+                        RoundedCornerShape(13.dp)
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = module.icon,
+                    text = tool.icon,
                     color = if (selected) Background else Accent,
-                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Black,
+                    fontSize = if (tool.icon.length > 2) 10.sp else 17.sp
+                )
+            }
+
+            Spacer(Modifier.width(13.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    tool.category,
+                    color = Accent,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    tool.title,
+                    color = TextPrimary,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    tool.description,
+                    color = TextSecondary,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
                 )
             }
 
             Text(
-                text = module.number,
-                color = TextMuted,
-                fontSize = 10.sp
+                text = if (selected) "−" else "+",
+                color = Accent,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Light
             )
         }
-
-        Spacer(Modifier.height(13.dp))
-
-        Text(
-            text = module.title,
-            color = TextPrimary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-
-        Spacer(Modifier.height(5.dp))
-
-        Text(
-            text = module.description,
-            color = TextSecondary,
-            fontSize = 10.sp,
-            lineHeight = 15.sp,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
 @Composable
-private fun InputPanel(
-    module: DehoundModule,
+private fun ToolRunnerCard(
+    tool: ToolDefinition,
     input: String,
     onInputChange: (String) -> Unit,
     loading: Boolean,
-    errorMessage: String,
+    result: String,
+    error: String,
     onRun: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                SurfaceDark,
-                RoundedCornerShape(16.dp)
-            )
-            .border(
-                1.dp,
-                Border,
-                RoundedCornerShape(16.dp)
-            )
-            .padding(17.dp)
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        shape = RoundedCornerShape(20.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Accent)
     ) {
-        Text(
-            text = module.label,
-            color = TextSecondary,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        if (module.requiresInput) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = onInputChange,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !loading,
-                singleLine = true,
-                placeholder = {
-                    Text(
-                        text = module.placeholder,
-                        color = TextMuted,
-                        fontSize = 13.sp
-                    )
-                },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = when (module.id) {
-                        "email" -> KeyboardType.Email
-                        "webpage" -> KeyboardType.Uri
-                        else -> KeyboardType.Text
-                    },
-                    imeAction = ImeAction.Done
-                ),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        onRun()
-                    }
-                ),
-                shape = RoundedCornerShape(11.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary,
-                    focusedBorderColor = Accent,
-                    unfocusedBorderColor = Border,
-                    cursorColor = Accent,
-                    focusedContainerColor = Background,
-                    unfocusedContainerColor = Background
-                )
-            )
-        } else {
-            Text(
-                text = module.placeholder,
-                color = TextSecondary,
-                fontSize = 13.sp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Background,
-                        RoundedCornerShape(10.dp)
-                    )
-                    .padding(15.dp)
-            )
-        }
-
-        if (errorMessage.isNotBlank()) {
-            Spacer(Modifier.height(10.dp))
-
-            Text(
-                text = errorMessage,
-                color = Danger,
-                fontSize = 12.sp,
-                lineHeight = 18.sp
-            )
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        Button(
-            onClick = onRun,
-            enabled = !loading,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(49.dp),
-            shape = RoundedCornerShape(11.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Accent,
-                contentColor = Background,
-                disabledContainerColor = SurfaceRaised,
-                disabledContentColor = TextMuted
-            )
+        Column(
+            modifier = Modifier.padding(17.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (loading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    color = Background,
-                    strokeWidth = 2.dp
+            Text(
+                text = "TOOL CONSOLE / ${tool.title.uppercase()}",
+                color = Accent,
+                fontWeight = FontWeight.Black,
+                fontSize = 11.sp,
+                letterSpacing = 1.sp
+            )
+
+            if (tool.id != "ip") {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = onInputChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(tool.inputLabel) },
+                    placeholder = { Text(tool.placeholder) },
+                    singleLine = tool.id != "threat",
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = when (tool.id) {
+                            "email" -> KeyboardType.Email
+                            "phone" -> KeyboardType.Phone
+                            else -> KeyboardType.Uri
+                        }
+                    )
                 )
             } else {
                 Text(
-                    text = module.action.uppercase(),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 0.7.sp
+                    "This check does not require an input value.",
+                    color = TextSecondary,
+                    fontSize = 12.sp
+                )
+            }
+
+            Button(
+                onClick = onRun,
+                enabled = !loading && (tool.id == "ip" || input.isNotBlank()),
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Accent,
+                    contentColor = Background,
+                    disabledContainerColor = PanelRaised,
+                    disabledContentColor = TextSecondary
+                )
+            ) {
+                if (loading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = Background
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("RUNNING CHECK…")
+                } else {
+                    Text("RUN ${tool.title.uppercase()}", fontWeight = FontWeight.Black)
+                }
+            }
+
+            if (error.isNotBlank()) {
+                ResultPanel(
+                    title = "REQUEST FAILED",
+                    content = error,
+                    titleColor = Danger
+                )
+            }
+
+            if (result.isNotBlank()) {
+                ResultPanel(
+                    title = "RESULT",
+                    content = result,
+                    titleColor = Accent
                 )
             }
         }
@@ -751,100 +783,31 @@ private fun InputPanel(
 }
 
 @Composable
-private fun ReportCard(
+private fun ResultPanel(
     title: String,
-    body: String,
-    loading: Boolean
+    content: String,
+    titleColor: Color
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                SurfaceDark,
-                RoundedCornerShape(16.dp)
-            )
-            .border(
-                1.dp,
-                Border,
-                RoundedCornerShape(16.dp)
-            )
-            .padding(18.dp)
+            .background(Background, RoundedCornerShape(12.dp))
+            .border(1.dp, BorderColor, RoundedCornerShape(12.dp))
+            .padding(13.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .background(
-                        if (loading) Accent else TextMuted,
-                        CircleShape
-                    )
-            )
-
-            Spacer(Modifier.width(9.dp))
-
-            Text(
-                text = "FIELD REPORT",
-                color = Accent,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp
-            )
-        }
-
-        Spacer(Modifier.height(16.dp))
+        Text(
+            title,
+            color = titleColor,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 1.4.sp
+        )
 
         Text(
-            text = title,
+            content,
             color = TextPrimary,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Bold
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        Text(
-            text = body,
-            color = TextSecondary,
             fontSize = 12.sp,
-            lineHeight = 20.sp
-        )
-    }
-}
-
-@Composable
-private fun ResponsibleUseNotice() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                SurfaceDark,
-                RoundedCornerShape(12.dp)
-            )
-            .border(
-                1.dp,
-                Border,
-                RoundedCornerShape(12.dp)
-            )
-            .padding(14.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Text(
-            text = "i",
-            color = Accent,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold
-        )
-
-        Spacer(Modifier.width(12.dp))
-
-        Text(
-            text = "Use public information responsibly. Search results " +
-                "are leads, not proof of identity. Respect privacy, " +
-                "website rules and applicable law.",
-            color = TextSecondary,
-            fontSize = 11.sp,
             lineHeight = 18.sp
         )
     }
@@ -852,105 +815,55 @@ private fun ResponsibleUseNotice() {
 
 @Composable
 private fun AboutCard(
-    onClose: () -> Unit
+    onOpenWebsite: (String) -> Unit,
+    onCheckUpdates: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                SurfaceRaised,
-                RoundedCornerShape(16.dp)
-            )
-            .border(
-                1.dp,
-                Accent.copy(alpha = 0.55f),
-                RoundedCornerShape(16.dp)
-            )
-            .padding(18.dp)
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        shape = RoundedCornerShape(18.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, BorderColor)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.padding(17.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             Text(
-                text = "ABOUT DEHOUND",
+                "ABOUT DEHOUND",
                 color = Accent,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
-                modifier = Modifier.weight(1f)
+                fontWeight = FontWeight.Black,
+                fontSize = 11.sp,
+                letterSpacing = 1.4.sp
             )
 
-            TextButton(onClick = onClose) {
-                Text(
-                    text = "CLOSE",
-                    color = TextSecondary,
-                    fontSize = 10.sp
-                )
+            Text(
+                "Built by Anonymous-beta (Chinedu)",
+                color = TextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Text(
+                "A community-oriented public intelligence toolkit. Results depend on third-party services and public information; they may be incomplete or inaccurate.",
+                color = TextSecondary,
+                fontSize = 12.sp,
+                lineHeight = 18.sp
+            )
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TextButton(
+                    onClick = {
+                        onOpenWebsite("https://github.com/anonymous-beta/DEHOUND")
+                    }
+                ) {
+                    Text("GITHUB ↗", color = Accent)
+                }
+
+                TextButton(onClick = onCheckUpdates) {
+                    Text("CHECK UPDATES", color = Accent)
+                }
             }
         }
-
-        Spacer(Modifier.height(8.dp))
-
-        Text(
-            text = "Follow the evidence.",
-            color = TextPrimary,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        Text(
-            text = "DEHOUND is an independent field-intelligence " +
-                "workspace created by Anonymous-beta (Chinedu). " +
-                "It is designed to help organize public-source " +
-                "research into clear, useful reports.",
-            color = TextSecondary,
-            fontSize = 12.sp,
-            lineHeight = 20.sp
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        Text(
-            text = "github.com/anonymous-beta/DEHOUND",
-            color = Accent,
-            fontSize = 11.sp
-        )
-    }
-}
-
-@Composable
-private fun Footer() {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(Border)
-        )
-
-        Spacer(Modifier.height(16.dp))
-
-        Text(
-            text = "DEHOUND  ·  FIELD INTELLIGENCE",
-            color = TextSecondary,
-            fontSize = 10.sp,
-            letterSpacing = 1.sp
-        )
-
-        Spacer(Modifier.height(6.dp))
-
-        Text(
-            text = "CREATED BY ANONYMOUS-BETA (CHINEDU)",
-            color = TextMuted,
-            fontSize = 9.sp,
-            letterSpacing = 0.4.sp
-        )
     }
 }
