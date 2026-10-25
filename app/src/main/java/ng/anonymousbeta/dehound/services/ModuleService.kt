@@ -13,9 +13,9 @@ import java.util.Locale
 /**
  * DEHOUND native module service.
  *
- * Uses public endpoints only where the operation is supported.
- * Does not pretend that an indicator has been verified when
- * no intelligence provider is configured.
+ * Reports only results actually obtained. Features without a
+ * configured intelligence provider are explicitly marked as
+ * unavailable rather than returning fabricated intelligence.
  */
 class ModuleService {
 
@@ -50,9 +50,7 @@ class ModuleService {
 
         val address = response.trim()
 
-        require(
-            address.matches(Regex("""[0-9a-fA-F:.]+"""))
-        ) {
+        require(address.matches(Regex("""[0-9a-fA-F:.]+"""))) {
             "The IP provider returned an unexpected response."
         }
 
@@ -99,19 +97,21 @@ class ModuleService {
 
         val connection = (URL(uri.toASCIIString())
             .openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 8000
-                readTimeout = 10000
-                instanceFollowRedirects = false
-                setRequestProperty(
-                    "User-Agent",
-                    "DEHOUND-Android/1.0"
-                )
-                setRequestProperty(
-                    "Accept",
-                    "text/html,application/xhtml+xml"
-                )
-            }
+            requestMethod = "GET"
+            connectTimeout = 8000
+            readTimeout = 10000
+            instanceFollowRedirects = false
+
+            setRequestProperty(
+                "User-Agent",
+                "DEHOUND-Android/1.0"
+            )
+
+            setRequestProperty(
+                "Accept",
+                "text/html,application/xhtml+xml"
+            )
+        }
 
         try {
             val status = connection.responseCode
@@ -122,7 +122,7 @@ class ModuleService {
                 return """
                     PAGE INSPECTOR
 
-                    URL: ${uri}
+                    URL: $uri
                     HTTP status: $status
                     Content type: $contentType
 
@@ -135,7 +135,7 @@ class ModuleService {
                 return """
                     PAGE INSPECTOR
 
-                    URL: ${uri}
+                    URL: $uri
                     HTTP status: $status
 
                     The server did not return a successful response.
@@ -155,36 +155,40 @@ class ModuleService {
                 """.trimIndent()
             }
 
-            val html = connection.inputStream.bufferedReader(
-                Charsets.UTF_8
-            ).use { reader ->
-                val output = StringBuilder()
-                val buffer = CharArray(2048)
-                var total = 0
-                val limit = 256 * 1024
+            val html = connection.inputStream
+                .bufferedReader(Charsets.UTF_8)
+                .use { reader ->
+                    val output = StringBuilder()
+                    val buffer = CharArray(2048)
+                    val limit = 256 * 1024
+                    var total = 0
 
-                while (total < limit) {
-                    val count = reader.read(
-                        buffer,
-                        0,
-                        minOf(buffer.size, limit - total)
-                    )
+                    while (total < limit) {
+                        val count = reader.read(
+                            buffer,
+                            0,
+                            minOf(buffer.size, limit - total)
+                        )
 
-                    if (count <= 0) break
+                        if (count <= 0) break
 
-                    output.append(buffer, 0, count)
-                    total += count
+                        output.append(buffer, 0, count)
+                        total += count
+                    }
+
+                    output.toString()
                 }
 
-                output.toString()
-            }
+            val multilineOptions = setOf(
+                RegexOption.IGNORE_CASE,
+                RegexOption.DOT_MATCHES_ALL
+            )
 
             val title = extractHtmlValue(
                 html,
                 Regex(
                     """<title\b[^>]*>(.*?)</title\s*>""",
-                    RegexOption.IGNORE_CASE or
-                        RegexOption.DOT_MATCHES_ALL
+                    multilineOptions
                 )
             )
 
@@ -192,16 +196,14 @@ class ModuleService {
                 html,
                 Regex(
                     """<meta\b[^>]*name\s*=\s*["']description["'][^>]*content\s*=\s*["'](.*?)["'][^>]*>""",
-                    RegexOption.IGNORE_CASE or
-                        RegexOption.DOT_MATCHES_ALL
+                    multilineOptions
                 )
             ).ifBlank {
                 extractHtmlValue(
                     html,
                     Regex(
                         """<meta\b[^>]*content\s*=\s*["'](.*?)["'][^>]*name\s*=\s*["']description["'][^>]*>""",
-                        RegexOption.IGNORE_CASE or
-                            RegexOption.DOT_MATCHES_ALL
+                        multilineOptions
                     )
                 )
             }
@@ -248,7 +250,7 @@ class ModuleService {
 
             Username: $username
 
-            Public profile search links:
+            Candidate public profile URLs:
 
             GitHub:
             https://github.com/$encoded
@@ -262,9 +264,9 @@ class ModuleService {
             X:
             https://x.com/$encoded
 
-            These are candidate profile URLs only.
-            DEHOUND has not verified that any account exists
-            or that any profile belongs to a particular person.
+            These links are candidates only. DEHOUND has not
+            verified whether the accounts exist or whether they
+            belong to the same person.
         """.trimIndent()
     }
 
@@ -309,12 +311,12 @@ class ModuleService {
 
             Status: NOT CHECKED
 
-            No threat-intelligence provider is configured in
-            this native build yet. No malicious or safe verdict
-            can be established from the indicator format alone.
+            No threat-intelligence provider is configured in this
+            native build. No malicious or safe verdict can be
+            established from the indicator format alone.
 
-            Next step: Connect a trusted threat-intelligence
-            provider through a secured backend service.
+            To enable live reputation checks, connect a trusted
+            threat-intelligence provider through a secured backend.
         """.trimIndent()
     }
 
@@ -322,13 +324,13 @@ class ModuleService {
         return """
             EMAIL OSINT
 
-            No email intelligence provider is configured.
+            Status: PROVIDER NOT CONFIGURED
 
-            DEHOUND has not checked this address for breaches,
-            deliverability, ownership, or account associations.
+            Email breach status, deliverability, ownership, and
+            account associations have not been checked.
 
-            Configure an authorized provider through a secured
-            backend before enabling live email intelligence.
+            Configure an authorized intelligence provider through
+            a secured backend before enabling live email lookups.
         """.trimIndent()
     }
 
@@ -336,13 +338,13 @@ class ModuleService {
         return """
             PHONE INTELLIGENCE
 
-            No phone intelligence provider is configured.
+            Status: PROVIDER NOT CONFIGURED
 
-            DEHOUND has not identified the subscriber, owner,
-            current carrier, or location of this number.
+            The subscriber, owner, current carrier, and location
+            of this number have not been identified.
 
-            Configure a lawful provider through a secured
-            backend before enabling live phone lookups.
+            Configure a lawful intelligence provider through
+            a secured backend before enabling live phone lookups.
         """.trimIndent()
     }
 
@@ -356,6 +358,7 @@ class ModuleService {
         connection.requestMethod = "GET"
         connection.connectTimeout = 8000
         connection.readTimeout = 10000
+
         connection.setRequestProperty("Accept", accept)
 
         try {
@@ -411,8 +414,8 @@ class ModuleService {
             return true
         }
 
-        // Avoid direct IPv4 private, loopback and link-local targets.
         val parts = host.split(".")
+
         if (parts.size == 4) {
             val octets = parts.mapNotNull { it.toIntOrNull() }
 
