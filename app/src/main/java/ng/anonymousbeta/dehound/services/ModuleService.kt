@@ -2,20 +2,26 @@ package ng.anonymousbeta.dehound.services
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.net.URLEncoder
+import java.net.UnknownHostException
+import java.net.SocketTimeoutException
 import java.util.Locale
+import javax.net.ssl.SSLException
 
 /**
- * DEHOUND native module service.
+ * DEHOUND native intelligence service.
  *
- * Reports only results actually obtained. Features without a
- * configured intelligence provider are explicitly marked as
- * unavailable rather than returning fabricated intelligence.
+ * Calls the existing public provider endpoints and displays their
+ * actual responses. It does not invent intelligence results.
+ *
+ * Important: these public endpoint URLs are not API credentials.
+ * Providers may change availability, schemas, quotas, or access rules.
  */
 class ModuleService {
 
@@ -24,12 +30,12 @@ class ModuleService {
         input: String
     ): String = withContext(Dispatchers.IO) {
         when (module.lowercase(Locale.ROOT)) {
+            "email" -> lookupEmail(input)
+            "phone" -> lookupPhone(input)
+            "threat" -> scanThreat(input)
             "ip" -> lookupPublicIp()
             "page" -> inspectPage(input)
             "username" -> searchUsername(input)
-            "threat" -> inspectThreatIndicator(input)
-            "email" -> explainEmailLookup()
-            "phone" -> explainPhoneLookup()
             "research" -> {
                 require(input.isNotBlank()) {
                     "Enter a search query first."
@@ -42,15 +48,121 @@ class ModuleService {
         }
     }
 
-    private fun lookupPublicIp(): String {
-        val response = httpGet(
-            url = "https://api.ipify.org",
-            accept = "text/plain"
+    // ---------------------------------------------------------
+    // EMAIL OSINT
+    // Existing web frontend: POST /scan/ with {"email":"..."}
+    // ---------------------------------------------------------
+
+    private fun lookupEmail(input: String): String {
+        val email = input.trim()
+
+        require(
+            email.matches(
+                Regex("""^[^\s@]+@[^\s@]+\.[^\s@]+$""")
+            )
+        ) {
+            "Enter a valid email address, such as name@example.com."
+        }
+
+        val response = request(
+            url = EMAIL_API,
+            method = "POST",
+            jsonBody = JSONObject().put("email", email)
         )
 
-        val address = response.trim()
+        return formatProviderReport(
+            title = "EMAIL INTELLIGENCE",
+            response = response
+        )
+    }
 
-        require(address.matches(Regex("""[0-9a-fA-F:.]+"""))) {
+    // ---------------------------------------------------------
+    // THREAT SCANNER
+    // Existing web frontend: POST /api/scan
+    // ---------------------------------------------------------
+
+    private fun scanThreat(input: String): String {
+        val indicator = input.trim()
+
+        require(indicator.isNotBlank()) {
+            "Enter a domain, IP address, or supported URL."
+        }
+
+        require(indicator.length <= 2048) {
+            "The indicator is too long."
+        }
+
+        require(!indicator.any { it.isWhitespace() }) {
+            "Enter one indicator at a time."
+        }
+
+        val response = request(
+            url = THREAT_API,
+            method = "POST",
+            jsonBody = JSONObject()
+                .put("target", indicator)
+                .put("indicator", indicator)
+        )
+
+        return formatProviderReport(
+            title = "THREAT SCAN",
+            response = response
+        )
+    }
+
+    // ---------------------------------------------------------
+    // NIGERIAN PHONE LOOKUP
+    // Existing web frontend: GET /api/resolve?number=...
+    // ---------------------------------------------------------
+
+    private fun lookupPhone(input: String): String {
+        val number = normalizeNigerianPhone(input)
+            ?: throw IllegalArgumentException(
+                "Enter a Nigerian mobile number such as " +
+                    "08012345678 or +2348012345678."
+            )
+
+        val encoded = URLEncoder.encode(
+            number,
+            Charsets.UTF_8.name()
+        )
+
+        val response = request(
+            url = PHONE_API + encoded,
+            method = "GET"
+        )
+
+        return formatProviderReport(
+            title = "NIGERIAN PHONE LOOKUP",
+            response = response
+        )
+    }
+
+    // ---------------------------------------------------------
+    // PUBLIC IP
+    // ---------------------------------------------------------
+
+    private fun lookupPublicIp(): String {
+        val response = request(
+            url = IP_API,
+            method = "GET"
+        )
+
+        val parsed = parseJsonOrText(response.body)
+
+        val address = when (parsed) {
+            is JSONObject -> parsed.optString(
+                "ip",
+                parsed.optString("ip_address", "")
+            )
+
+            is String -> parsed.trim().trim('"')
+            else -> ""
+        }
+
+        require(
+            address.matches(Regex("""[0-9a-fA-F:.]+"""))
+        ) {
             "The IP provider returned an unexpected response."
         }
 
@@ -58,13 +170,17 @@ class ModuleService {
             PUBLIC IP LOOKUP
 
             Public IP: $address
+            Provider: ipify
+            HTTP status: ${response.status}
 
-            Source: api.ipify.org
-
-            This is the public address visible to the provider.
-            It may belong to a VPN, proxy, carrier gateway, or router.
+            This is the address observed by the provider.
+            A VPN, proxy, carrier gateway, or router may affect it.
         """.trimIndent()
     }
+
+    // ---------------------------------------------------------
+    // PAGE INSPECTOR
+    // ---------------------------------------------------------
 
     private fun inspectPage(input: String): String {
         require(input.isNotBlank()) {
@@ -95,28 +211,27 @@ class ModuleService {
             "Local and private network hosts are not supported."
         }
 
-        val connection = (URL(uri.toASCIIString())
-            .openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 8000
-            readTimeout = 10000
-            instanceFollowRedirects = false
+        val connection = URL(uri.toASCIIString())
+            .openConnection() as HttpURLConnection
 
-            setRequestProperty(
-                "User-Agent",
-                "DEHOUND-Android/1.0"
-            )
+        connection.requestMethod = "GET"
+        connection.connectTimeout = TIMEOUT_MS
+        connection.readTimeout = TIMEOUT_MS
+        connection.instanceFollowRedirects = false
 
-            setRequestProperty(
-                "Accept",
-                "text/html,application/xhtml+xml"
-            )
-        }
+        connection.setRequestProperty(
+            "User-Agent",
+            "DEHOUND-Android/1.0"
+        )
+
+        connection.setRequestProperty(
+            "Accept",
+            "text/html,application/xhtml+xml"
+        )
 
         try {
             val status = connection.responseCode
             val contentType = connection.contentType.orEmpty()
-            val finalUrl = connection.url.toString()
 
             if (status in 300..399) {
                 return """
@@ -146,12 +261,11 @@ class ModuleService {
                 return """
                     PAGE INSPECTOR
 
-                    URL: $finalUrl
+                    URL: $uri
                     HTTP status: $status
                     Content type: $contentType
 
                     The response is not an HTML page.
-                    HTML metadata was not extracted.
                 """.trimIndent()
             }
 
@@ -179,7 +293,7 @@ class ModuleService {
                     output.toString()
                 }
 
-            val multilineOptions = setOf(
+            val options = setOf(
                 RegexOption.IGNORE_CASE,
                 RegexOption.DOT_MATCHES_ALL
             )
@@ -188,7 +302,7 @@ class ModuleService {
                 html,
                 Regex(
                     """<title\b[^>]*>(.*?)</title\s*>""",
-                    multilineOptions
+                    options
                 )
             )
 
@@ -196,14 +310,14 @@ class ModuleService {
                 html,
                 Regex(
                     """<meta\b[^>]*name\s*=\s*["']description["'][^>]*content\s*=\s*["'](.*?)["'][^>]*>""",
-                    multilineOptions
+                    options
                 )
             ).ifBlank {
                 extractHtmlValue(
                     html,
                     Regex(
                         """<meta\b[^>]*content\s*=\s*["'](.*?)["'][^>]*name\s*=\s*["']description["'][^>]*>""",
-                        multilineOptions
+                        options
                     )
                 )
             }
@@ -211,19 +325,22 @@ class ModuleService {
             return """
                 PAGE INSPECTOR
 
-                URL: $finalUrl
+                URL: $uri
                 HTTP status: $status
                 Content type: $contentType
                 Page title: ${title.ifBlank { "Not found" }}
                 Description: ${description.ifBlank { "Not found" }}
 
-                Note: Metadata is supplied by the website and is
-                not a security verdict.
+                Website metadata is not a security verdict.
             """.trimIndent()
         } finally {
             connection.disconnect()
         }
     }
+
+    // ---------------------------------------------------------
+    // USERNAME RESEARCH
+    // ---------------------------------------------------------
 
     private fun searchUsername(input: String): String {
         val username = input.trim()
@@ -236,7 +353,9 @@ class ModuleService {
             "Username is too long."
         }
 
-        require(username.matches(Regex("""[A-Za-z0-9._-]+"""))) {
+        require(
+            username.matches(Regex("""[A-Za-z0-9._-]+"""))
+        ) {
             "Use letters, numbers, dots, underscores, or hyphens."
         }
 
@@ -264,120 +383,242 @@ class ModuleService {
             X:
             https://x.com/$encoded
 
-            These links are candidates only. DEHOUND has not
-            verified whether the accounts exist or whether they
-            belong to the same person.
+            These are candidate URLs only.
+            Account existence and identity have not been verified.
         """.trimIndent()
     }
 
-    private fun inspectThreatIndicator(input: String): String {
-        val indicator = input.trim()
+    // ---------------------------------------------------------
+    // HTTP REQUEST HANDLING
+    // ---------------------------------------------------------
 
-        require(indicator.isNotBlank()) {
-            "Enter a URL, domain, or IP address."
-        }
-
-        require(indicator.length <= 2048) {
-            "The indicator is too long."
-        }
-
-        require(!indicator.any { it.isWhitespace() }) {
-            "Enter one indicator at a time."
-        }
-
-        val parsed = runCatching {
-            URI(
-                if (indicator.contains("://")) {
-                    indicator
-                } else {
-                    "https://$indicator"
-                }
-            )
-        }.getOrNull()
-
-        require(
-            parsed != null &&
-                parsed.host != null &&
-                parsed.userInfo == null &&
-                parsed.scheme in listOf("http", "https")
-        ) {
-            "Enter a valid domain, HTTP(S) URL, or IP indicator."
-        }
-
-        return """
-            THREAT INDICATOR
-
-            Indicator: $indicator
-
-            Status: NOT CHECKED
-
-            No threat-intelligence provider is configured in this
-            native build. No malicious or safe verdict can be
-            established from the indicator format alone.
-
-            To enable live reputation checks, connect a trusted
-            threat-intelligence provider through a secured backend.
-        """.trimIndent()
-    }
-
-    private fun explainEmailLookup(): String {
-        return """
-            EMAIL OSINT
-
-            Status: PROVIDER NOT CONFIGURED
-
-            Email breach status, deliverability, ownership, and
-            account associations have not been checked.
-
-            Configure an authorized intelligence provider through
-            a secured backend before enabling live email lookups.
-        """.trimIndent()
-    }
-
-    private fun explainPhoneLookup(): String {
-        return """
-            PHONE INTELLIGENCE
-
-            Status: PROVIDER NOT CONFIGURED
-
-            The subscriber, owner, current carrier, and location
-            of this number have not been identified.
-
-            Configure a lawful intelligence provider through
-            a secured backend before enabling live phone lookups.
-        """.trimIndent()
-    }
-
-    private fun httpGet(
+    private fun request(
         url: String,
-        accept: String
-    ): String {
+        method: String,
+        jsonBody: JSONObject? = null
+    ): HttpResult {
+        val uri = try {
+            URI(url)
+        } catch (_: Exception) {
+            throw IllegalStateException(
+                "The configured provider URL is invalid."
+            )
+        }
+
+        require(uri.scheme.equals("https", ignoreCase = true)) {
+            "Provider requests must use HTTPS."
+        }
+
+        require(uri.host != null) {
+            "The configured provider URL has no valid hostname."
+        }
+
         val connection = URL(url)
             .openConnection() as HttpURLConnection
 
-        connection.requestMethod = "GET"
-        connection.connectTimeout = 8000
-        connection.readTimeout = 10000
+        connection.requestMethod = method
+        connection.connectTimeout = TIMEOUT_MS
+        connection.readTimeout = TIMEOUT_MS
+        connection.instanceFollowRedirects = false
 
-        connection.setRequestProperty("Accept", accept)
+        connection.setRequestProperty(
+            "Accept",
+            "application/json, text/plain, */*"
+        )
+
+        connection.setRequestProperty(
+            "User-Agent",
+            "DEHOUND-Android/1.0"
+        )
+
+        if (jsonBody != null) {
+            connection.doOutput = true
+
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json; charset=utf-8"
+            )
+        }
 
         try {
+            if (jsonBody != null) {
+                connection.outputStream.use { stream ->
+                    stream.write(
+                        jsonBody.toString().toByteArray(Charsets.UTF_8)
+                    )
+                }
+            }
+
             val status = connection.responseCode
 
+            val stream = if (status in 200..299) {
+                connection.inputStream
+            } else {
+                connection.errorStream
+            }
+
+            val body = stream
+                ?.bufferedReader(Charsets.UTF_8)
+                ?.use { reader ->
+                    val output = StringBuilder()
+                    val buffer = CharArray(4096)
+                    var total = 0
+                    val limit = MAX_RESPONSE_CHARS
+
+                    while (total < limit) {
+                        val count = reader.read(
+                            buffer,
+                            0,
+                            minOf(buffer.size, limit - total)
+                        )
+
+                        if (count <= 0) break
+
+                        output.append(buffer, 0, count)
+                        total += count
+                    }
+
+                    output.toString()
+                }
+                .orEmpty()
+
             if (status !in 200..299) {
+                val providerMessage = extractErrorMessage(body)
+
+                val message = buildString {
+                    append("Provider request failed (HTTP ")
+                    append(status)
+                    append(").")
+
+                    if (providerMessage.isNotBlank()) {
+                        append("\nProvider message: ")
+                        append(providerMessage.take(500))
+                    } else if (body.isNotBlank()) {
+                        append("\nProvider response: ")
+                        append(body.take(500))
+                    }
+                }
+
+                throw IllegalStateException(message)
+            }
+
+            if (body.isBlank()) {
                 throw IllegalStateException(
-                    "The service returned HTTP $status."
+                    "The provider returned HTTP $status " +
+                        "but an empty response."
                 )
             }
 
-            return BufferedReader(
-                InputStreamReader(
-                    connection.inputStream,
-                    Charsets.UTF_8
-                )
-            ).use { it.readText() }
+            return HttpResult(
+                status = status,
+                body = body
+            )
+        } catch (e: IllegalStateException) {
+            throw e
+        } catch (e: Exception) {
+            val detail = when (e) {
+                is SocketTimeoutException ->
+                    "The provider timed out. Try again later."
+
+                is UnknownHostException ->
+                    "The provider hostname could not be resolved. " +
+                        "Check internet connectivity and provider availability."
+
+                is SSLException ->
+                    "A secure connection to the provider failed."
+
+                else ->
+                    "Network request failed: " +
+                        (e.message ?: e.javaClass.simpleName)
+            }
+
+            throw IllegalStateException(detail, e)
         } finally {
             connection.disconnect()
+        }
+    }
+
+    // ---------------------------------------------------------
+    // RESPONSE PARSING
+    // ---------------------------------------------------------
+
+    private fun formatProviderReport(
+        title: String,
+        response: HttpResult
+    ): String {
+        val parsed = parseJsonOrText(response.body)
+
+        val formatted = when (parsed) {
+            is JSONObject -> parsed.toString(2)
+            is JSONArray -> parsed.toString(2)
+            else -> response.body.trim()
+        }
+
+        return """
+            $title
+
+            Provider HTTP status: ${response.status}
+            Request result: SUCCESSFUL HTTP RESPONSE
+
+            Provider response:
+            $formatted
+
+            A successful HTTP response does not itself prove identity,
+            ownership, safety, or malicious activity. Interpret the
+            returned fields according to the provider's documentation.
+        """.trimIndent()
+    }
+
+    private fun parseJsonOrText(body: String): Any {
+        return try {
+            JSONTokener(body).nextValue()
+        } catch (_: Exception) {
+            body
+        }
+    }
+
+    private fun extractErrorMessage(body: String): String {
+        if (body.isBlank()) return ""
+
+        return try {
+            val json = JSONObject(body)
+
+            listOf(
+                "message",
+                "error",
+                "detail",
+                "reason",
+                "status"
+            ).firstNotNullOfOrNull { key ->
+                json.optString(key).takeIf {
+                    it.isNotBlank() && it != "null"
+                }
+            }.orEmpty()
+        } catch (_: Exception) {
+            body.trim()
+        }
+    }
+
+    // ---------------------------------------------------------
+    // VALIDATION AND HELPERS
+    // ---------------------------------------------------------
+
+    private fun normalizeNigerianPhone(input: String): String? {
+        val clean = input.trim()
+            .replace(Regex("""[\s().-]"""), "")
+
+        val local = when {
+            clean.startsWith("+234") ->
+                "0" + clean.substring(4)
+
+            clean.startsWith("234") ->
+                "0" + clean.substring(3)
+
+            else -> clean
+        }
+
+        return local.takeIf {
+            it.matches(Regex("""^0[789][01]\d{8}$"""))
         }
     }
 
@@ -385,12 +626,10 @@ class ModuleService {
         html: String,
         regex: Regex
     ): String {
-        val raw = regex.find(html)
+        return regex.find(html)
             ?.groupValues
             ?.getOrNull(1)
             .orEmpty()
-
-        return raw
             .replace(Regex("""<[^>]+>"""), " ")
             .replace("&amp;", "&")
             .replace("&quot;", "\"")
@@ -437,5 +676,27 @@ class ModuleService {
         }
 
         return false
+    }
+
+    private data class HttpResult(
+        val status: Int,
+        val body: String
+    )
+
+    private companion object {
+        const val TIMEOUT_MS = 15000
+        const val MAX_RESPONSE_CHARS = 100000
+
+        const val EMAIL_API =
+            "https://emailosint-6.onrender.com/scan/"
+
+        const val THREAT_API =
+            "https://nex-guard-api.vercel.app/api/scan"
+
+        const val IP_API =
+            "https://api.ipify.org?format=json"
+
+        const val PHONE_API =
+            "https://bank-check-eight.vercel.app/api/resolve?number="
     }
 }
