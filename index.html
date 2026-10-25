@@ -1,415 +1,197 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1, viewport-fit=cover"
-    >
-
-    <meta name="theme-color" content="#111210">
-
-    <meta
-        name="description"
-        content="DEHOUND Field Intelligence. A focused workspace for public-source intelligence."
-    >
-
-    <title>DEHOUND — Field Intelligence</title>
-
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-
-    <link
-        href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap"
-        rel="stylesheet"
-    >
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10110f">
+  <meta name="description" content="DEHOUND Field Intelligence — a workspace for responsible open-source intelligence research.">
+  <title>DEHOUND — Field Intelligence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/style.css">
 </head>
-
 <body>
-
-<div class="app-shell">
-
+  <div class="app-shell">
     <header class="topbar">
-
-        <a class="brand" href="#" aria-label="DEHOUND home">
-
-            <span class="brand-mark">
-                D<span>•</span>
-            </span>
-
-            <span class="brand-name">
-                DEHOUND
-                <small>FIELD INTELLIGENCE</small>
-            </span>
-
-        </a>
-
-        <div class="system-status">
-            <span class="status-dot"></span>
-            <span id="system-status">SYSTEM READY</span>
-        </div>
-
+      <a class="brand" href="#" aria-label="DEHOUND home">
+        <span class="brand-mark" aria-hidden="true">D<span>•</span></span>
+        <span class="brand-name">DEHOUND<small>FIELD INTELLIGENCE</small></span>
+      </a>
+      <div class="system-status">
+        <span class="status-dot" id="status-dot"></span>
+        <span id="system-status">SYSTEM READY</span>
+      </div>
     </header>
 
-
     <main>
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="eyebrow">FIELD DESK / 001</p>
+          <h1 id="hero-title">FOLLOW<br>THE <em>TRAIL.</em></h1>
+          <p class="hero-description">Stay curious. Follow evidence. Keep your intelligence organized.</p>
+          <div class="hero-meta">
+            <span>OSINT WORKSPACE</span>
+            <span class="meta-divider"></span>
+            <span>VERSION 2.0</span>
+          </div>
+        </div>
+        <div class="hound-stamp" aria-hidden="true">
+          <div class="stamp-inner">
+            <span class="stamp-eyes">••</span>
+            <strong>DH</strong>
+            <small>FIELD UNIT</small>
+          </div>
+        </div>
+      </section>
 
-        <section class="hero">
+      <section class="tools-section" aria-labelledby="tools-heading">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">AVAILABLE TOOLS</p>
+            <h2 id="tools-heading">Choose a trail</h2>
+          </div>
+          <span class="module-count">07 MODULES</span>
+        </div>
 
-            <div class="hero-copy">
+        <div class="tool-grid" id="tool-grid">
+          <button class="tool-card active" type="button" data-tool="email" aria-pressed="true">
+            <span class="tool-icon">@</span><span class="tool-arrow">↗</span>
+            <span class="tool-title">EMAIL OSINT</span>
+            <span class="tool-description">Investigate an email address.</span>
+          </button>
 
-                <p class="eyebrow">
-                    FIELD DESK / 001
-                </p>
+          <button class="tool-card" type="button" data-tool="threat" aria-pressed="false">
+            <span class="tool-icon">⌁</span><span class="tool-arrow">↗</span>
+            <span class="tool-title">THREAT SCAN</span>
+            <span class="tool-description">Inspect a supported public indicator.</span>
+          </button>
 
-                <h1>
-                    FOLLOW<br>
-                    THE <em>TRAIL.</em>
-                </h1>
+          <button class="tool-card" type="button" data-tool="phone" aria-pressed="false">
+            <span class="tool-icon">⌕</span><span class="tool-arrow">↗</span>
+            <span class="tool-title">NG PHONE LOOKUP</span>
+            <span class="tool-description">Check a Nigerian phone number.</span>
+          </button>
 
-                <p class="hero-description">
-                    Stay curious. Follow evidence.
-                    Keep your intelligence organized.
-                </p>
+          <button class="tool-card" type="button" data-tool="ip" aria-pressed="false">
+            <span class="tool-icon">◎</span><span class="tool-arrow">↗</span>
+            <span class="tool-title">PUBLIC IP</span>
+            <span class="tool-description">Retrieve your public IP address.</span>
+          </button>
 
-                <div class="hero-meta">
-                    <span>OSINT WORKSPACE</span>
-                    <span class="meta-divider"></span>
-                    <span>VERSION 1.0</span>
-                </div>
+          <button class="tool-card" type="button" data-tool="username" aria-pressed="false">
+            <span class="tool-icon">⌗</span><span class="tool-arrow">↗</span>
+            <span class="tool-title">USERNAME SEARCH</span>
+            <span class="tool-description">Check selected public profile URLs.</span>
+          </button>
 
-            </div>
+          <button class="tool-card" type="button" data-tool="webpage" aria-pressed="false">
+            <span class="tool-icon">↗</span><span class="tool-arrow">↗</span>
+            <span class="tool-title">PAGE INSPECTOR</span>
+            <span class="tool-description">Inspect a public page and extract metadata.</span>
+          </button>
 
+          <button class="tool-card" type="button" data-tool="research" aria-pressed="false">
+            <span class="tool-icon">⌕</span><span class="tool-arrow">↗</span>
+            <span class="tool-title">WEB RESEARCH</span>
+            <span class="tool-description">Search public sources for a research lead.</span>
+          </button>
+        </div>
+      </section>
 
-            <div class="hound-stamp" aria-hidden="true">
+      <section class="workspace" id="workspace" aria-labelledby="tool-heading">
+        <div class="workspace-header">
+          <div>
+            <p class="eyebrow" id="tool-kicker">MODULE / 01</p>
+            <h2 id="tool-heading">Email intelligence</h2>
+          </div>
+          <span class="ready-badge" id="ready-badge">
+            <span class="badge-dot"></span> READY
+          </span>
+        </div>
 
-                <div class="stamp-inner">
-                    <span class="stamp-eyes">••</span>
-                    <strong>DH</strong>
-                    <small>FIELD UNIT</small>
-                </div>
+        <p class="workspace-description" id="tool-description">
+          Review public signals associated with an email address.
+        </p>
 
-            </div>
+        <form id="lookup-form" novalidate>
+          <label id="target-label" for="target">EMAIL ADDRESS</label>
+          <div class="input-row">
+            <input
+              id="target"
+              name="target"
+              type="text"
+              autocomplete="off"
+              autocapitalize="none"
+              spellcheck="false"
+              placeholder="name@example.com"
+              aria-describedby="input-hint"
+              required
+            >
+            <button id="run-button" type="submit">
+              Run email scan <span aria-hidden="true">↗</span>
+            </button>
+          </div>
+          <p class="input-hint" id="input-hint">
+            Only investigate addresses you have a legitimate reason to check.
+          </p>
+        </form>
 
-        </section>
-
-
-        <section class="section-head">
-
+        <div class="result-panel" id="result-panel" aria-live="polite" aria-atomic="false">
+          <div class="result-empty">
+            <span class="empty-symbol">⌁</span>
             <div>
-                <p class="eyebrow">AVAILABLE TOOLS</p>
-                <h2>Choose a trail</h2>
+              <strong>Ready when you are</strong>
+              <p>Run a module to see a clear, readable report here.</p>
             </div>
-
-            <span class="module-count">
-                04 MODULES
-            </span>
-
-        </section>
-
-
-        <nav class="tool-grid" aria-label="Intelligence tools">
-
-            <button
-                class="tool-card active"
-                data-tool="email"
-                type="button"
-            >
-
-                <span class="tool-icon">@</span>
-
-                <span class="tool-title">
-                    EMAIL OSINT
-                </span>
-
-                <span class="tool-description">
-                    Investigate an email address.
-                </span>
-
-                <span class="tool-arrow">↗</span>
-
-            </button>
-
-
-            <button
-                class="tool-card"
-                data-tool="threat"
-                type="button"
-            >
-
-                <span class="tool-icon">⌁</span>
-
-                <span class="tool-title">
-                    THREAT SCAN
-                </span>
-
-                <span class="tool-description">
-                    Inspect a supported indicator.
-                </span>
-
-                <span class="tool-arrow">↗</span>
-
-            </button>
-
-
-            <button
-                class="tool-card"
-                data-tool="phone"
-                type="button"
-            >
-
-                <span class="tool-icon">⌕</span>
-
-                <span class="tool-title">
-                    NG PHONE LOOKUP
-                </span>
-
-                <span class="tool-description">
-                    Check a Nigerian phone number.
-                </span>
-
-                <span class="tool-arrow">↗</span>
-
-            </button>
-
-
-            <button
-                class="tool-card"
-                data-tool="ip"
-                type="button"
-            >
-
-                <span class="tool-icon">◎</span>
-
-                <span class="tool-title">
-                    PUBLIC IP
-                </span>
-
-                <span class="tool-description">
-                    Retrieve your public IP address.
-                </span>
-
-                <span class="tool-arrow">↗</span>
-
-            </button>
-
-        </nav>
-
-
-        <section class="workspace" id="workspace">
-
-            <div class="workspace-header">
-
-                <div>
-
-                    <p class="eyebrow" id="tool-kicker">
-                        MODULE / 01
-                    </p>
-
-                    <h2 id="tool-heading">
-                        Email intelligence
-                    </h2>
-
-                </div>
-
-                <span class="ready-badge" id="ready-badge">
-                    <span></span>
-                    READY
-                </span>
-
-            </div>
-
-
-            <p class="workspace-description" id="tool-description">
-                Submit an email address to begin your scan.
-            </p>
-
-
-            <form id="lookup-form" novalidate>
-
-                <label id="target-label" for="target">
-                    EMAIL ADDRESS
-                </label>
-
-                <div class="input-row">
-
-                    <input
-                        id="target"
-                        name="target"
-                        type="text"
-                        placeholder="name@example.com"
-                        autocomplete="off"
-                        autocapitalize="none"
-                        spellcheck="false"
-                    >
-
-                    <button
-                        id="run-button"
-                        type="submit"
-                    >
-                        RUN SCAN <span>↗</span>
-                    </button>
-
-                </div>
-
-                <p class="input-hint" id="input-hint">
-                    Enter an address you are permitted to investigate.
-                </p>
-
-            </form>
-
-
-            <div
-                class="result-panel"
-                id="result-panel"
-                aria-live="polite"
-                aria-atomic="false"
-            >
-
-                <div class="result-empty">
-
-                    <span class="empty-symbol">⌁</span>
-
-                    <div>
-                        <strong>Awaiting input</strong>
-
-                        <p>
-                            Your results will appear here.
-                        </p>
-                    </div>
-
-                </div>
-
-            </div>
-
-
-            <div class="workspace-footer">
-
-                <span>DEHOUND FIELD DESK</span>
-
-                <span id="request-state">
-                    NO ACTIVE REQUEST
-                </span>
-
-            </div>
-
-        </section>
-
-
-        <section class="notice">
-
-            <span class="notice-icon">i</span>
-
-            <p>
-                Treat findings as leads to verify. A result alone
-                does not establish identity, ownership, or wrongdoing.
-            </p>
-
-        </section>
-
-
-        <section class="about-preview">
-
-            <div class="about-avatar">
-                DH
-            </div>
-
-            <div class="about-preview-copy">
-
-                <p class="eyebrow">
-                    BUILT BY
-                </p>
-
-                <strong>
-                    Anonymous-beta (Chinedu)
-                </strong>
-
-                <p>
-                    Independent developer. Original vision.
-                </p>
-
-            </div>
-
-            <button
-                type="button"
-                id="about-button"
-                class="about-open"
-            >
-                ABOUT ↗
-            </button>
-
-        </section>
-
+          </div>
+        </div>
+
+        <div class="workspace-footer">
+          <span id="request-state">NO ACTIVE REQUEST</span>
+          <span>FIELD REPORT / <span id="report-number">001</span></span>
+        </div>
+      </section>
+
+      <section class="notice" aria-label="Responsible use notice">
+        <span class="notice-icon">i</span>
+        <p>Use public information responsibly. A username match does not establish identity, and a missing profile does not prove an account does not exist. Respect site rules, privacy, and applicable law.</p>
+      </section>
+
+      <section class="about-preview">
+        <div class="about-avatar" aria-hidden="true">D.</div>
+        <div class="about-preview-copy">
+          <p class="eyebrow">BUILT FOR THE CURIOUS</p>
+          <strong>Independent research. Organized evidence.</strong>
+          <p>DEHOUND · Field Intelligence Workspace</p>
+        </div>
+        <button class="about-open" id="about-button" type="button">ABOUT DEHOUND ↗</button>
+      </section>
     </main>
 
-
     <footer class="footer">
-
-        <span>
-            DEHOUND <b>///</b> FIELD INTELLIGENCE
-        </span>
-
-        <span>
-            BUILT BY ANONYMOUS-BETA
-        </span>
-
+      <span>DEHOUND <b>●</b> FIELD INTELLIGENCE</span>
+      <span>CREATED BY ANONYMOUS-BETA (CHINEDU)</span>
     </footer>
+  </div>
 
-</div>
-
-
-<dialog id="about-dialog" class="about-dialog">
-
-    <button
-        type="button"
-        id="close-about"
-        class="dialog-close"
-        aria-label="Close about dialog"
-    >
-        ×
-    </button>
-
-    <p class="eyebrow">
-        THE PERSON BEHIND THE HOUND
-    </p>
-
-    <h2>
-        DEHOUND<span>.</span>
-    </h2>
-
+  <dialog class="about-dialog" id="about-dialog" aria-labelledby="about-title">
+    <button class="dialog-close" id="close-about" type="button" aria-label="Close about window">×</button>
+    <p class="eyebrow">FIELD UNIT / ABOUT</p>
+    <h2 id="about-title">DEHOUND<span>.</span></h2>
     <div class="about-divider"></div>
-
-    <p class="about-label">
-        CREATED BY
-    </p>
-
-    <h3>
-        Anonymous-beta (Chinedu)
-    </h3>
-
-    <p class="about-copy">
-        DEHOUND is an independent intelligence workspace built
-        around a simple idea: useful tools should be focused,
-        understandable, and carefully engineered.
-    </p>
-
-    <a
-        class="github-link"
-        href="https://github.com/anonymous-beta"
-        target="_blank"
-        rel="noopener noreferrer"
-    >
-        VISIT GITHUB PROFILE <span>↗</span>
+    <p class="about-label">THE MISSION</p>
+    <h3>Follow the evidence.</h3>
+    <p class="about-copy">DEHOUND is a field intelligence workspace designed to help organize public-source research into readable, useful reports. Findings should be treated as leads to verify, not automatic proof of identity or wrongdoing.</p>
+    <p class="about-label">CREATOR</p>
+    <h3>Anonymous-beta (Chinedu)</h3>
+    <p class="about-copy">Independent builder focused on practical tools, privacy-conscious workflows, and useful open-source intelligence.</p>
+    <a class="github-link" href="https://github.com/anonymous-beta/DEHOUND" target="_blank" rel="noopener noreferrer">
+      VIEW PROJECT ON GITHUB <span>↗</span>
     </a>
+    <p class="about-bottom">DEHOUND · VERSION 2.0 · USE RESPONSIBLY</p>
+  </dialog>
 
-    <div class="about-bottom">
-        DEHOUND · VERSION 1.0.0
-    </div>
-
-</dialog>
-
-
-<script type="module" src="/src/main.js"></script>
-
+  <script type="module" src="/src/main.js"></script>
 </body>
 </html>
