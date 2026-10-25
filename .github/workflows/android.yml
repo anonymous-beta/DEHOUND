@@ -1,226 +1,100 @@
-name: DEHOUND Android APK Build
+name: DEHOUND Native Android Build
 
 on:
   workflow_dispatch:
+
   push:
     branches:
       - main
-      - master
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/android.yml"
+
   pull_request:
     branches:
       - main
-      - master
 
 permissions:
   contents: read
 
 concurrency:
-  group: dehound-apk-${{ github.ref }}
+  group: dehound-android-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    name: Build Android APK
+    name: Compile Native Kotlin APK
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
 
     steps:
-      - name: Check out repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          package-manager-cache: false
-
-      - name: Inspect project structure
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          echo "Checking DEHOUND project files..."
-
-          if [[ ! -f package.json ]]; then
-            echo "::error::package.json was not found in the repository root."
-            echo "The workflow expects the web application package.json at the root."
-            exit 1
-          fi
-
-          echo "Repository root:"
-          pwd
-
-          echo "Project files:"
-          ls -la
-
-          echo "Package configuration:"
-          node -e "
-            const p = require('./package.json');
-            console.log(JSON.stringify({
-              name: p.name,
-              scripts: p.scripts || {},
-              dependencies: p.dependencies || {},
-              devDependencies: p.devDependencies || {}
-            }, null, 2));
-          "
-
-      - name: Install dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          if [[ -f package-lock.json ]]; then
-            echo "Installing from package-lock.json..."
-            npm ci
-          elif [[ -f npm-shrinkwrap.json ]]; then
-            echo "Installing from npm-shrinkwrap.json..."
-            npm ci
-          else
-            echo "No npm lockfile exists. Installing from package.json..."
-            npm install --no-audit --no-fund
-          fi
-
-      - name: Run available project checks
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          if node -e "
-            const p = require('./package.json');
-            process.exit(p.scripts && p.scripts.lint ? 0 : 1);
-          "; then
-            echo "Running lint..."
-            npm run lint
-          else
-            echo "No lint script configured; skipping."
-          fi
-
-          if node -e "
-            const p = require('./package.json');
-            process.exit(p.scripts && p.scripts.test ? 0 : 1);
-          "; then
-            echo "Running tests..."
-            npm test -- --run
-          else
-            echo "No test script configured; skipping."
-          fi
-
-      - name: Build web application
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          if node -e "
-            const p = require('./package.json');
-            process.exit(p.scripts && p.scripts.build ? 0 : 1);
-          "; then
-            npm run build
-          else
-            echo "::error::No build script exists in package.json."
-            echo "Add a valid build script for the actual DEHOUND application."
-            exit 1
-          fi
-
-      - name: Verify Android project
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          if [[ ! -f capacitor.config.json && ! -f capacitor.config.ts && ! -f capacitor.config.js ]]; then
-            echo "::error::No Capacitor configuration was found."
-            echo "The repository must contain a working Android packaging setup."
-            exit 1
-          fi
-
-          if [[ ! -d android ]]; then
-            echo "Android project directory not found. Attempting Capacitor Android setup..."
-
-            if ! npm ls @capacitor/core --depth=0 >/dev/null 2>&1; then
-              echo "::error::@capacitor/core is not installed."
-              exit 1
-            fi
-
-            if ! npm ls @capacitor/cli --depth=0 >/dev/null 2>&1; then
-              echo "::error::@capacitor/cli is not installed."
-              exit 1
-            fi
-
-            if ! npm ls @capacitor/android --depth=0 >/dev/null 2>&1; then
-              echo "::error::@capacitor/android is not installed."
-              exit 1
-            fi
-
-            npx cap add android
-          fi
-
-          echo "Android project detected."
-          ls -la android
-
-      - name: Sync Capacitor
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          npx cap sync android
-
-      - name: Set up Java
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: "17"
           cache: gradle
 
-      - name: Validate Gradle wrapper
+      - name: Verify native project
         shell: bash
         run: |
           set -euo pipefail
 
-          if [[ ! -f android/gradlew ]]; then
-            echo "::error::android/gradlew is missing."
-            echo "The Android project must include its Gradle wrapper."
+          test -f settings.gradle.kts
+          test -f build.gradle.kts
+          test -f gradle/libs.versions.toml
+          test -f app/build.gradle.kts
+          test -f app/src/main/AndroidManifest.xml
+          test -f app/src/main/java/ng/anonymousbeta/dehound/MainActivity.kt
+
+          if [[ ! -f gradlew ]]; then
+            echo "::error::The Gradle wrapper script gradlew is missing from the repository root."
+            echo "Generate and commit the Gradle wrapper before building."
             exit 1
           fi
 
-          chmod +x android/gradlew
-
-          if [[ ! -f android/gradle/wrapper/gradle-wrapper.properties ]]; then
-            echo "::error::Gradle wrapper properties are missing."
+          if [[ ! -f gradle/wrapper/gradle-wrapper.properties ]]; then
+            echo "::error::gradle-wrapper.properties is missing."
             exit 1
           fi
 
-          echo "Gradle wrapper files found."
+          chmod +x gradlew
+
+      - name: Validate Gradle configuration
+        run: ./gradlew --no-daemon tasks
 
       - name: Build debug APK
-        working-directory: android
+        run: ./gradlew --no-daemon --stacktrace assembleDebug
+
+      - name: Verify APK
         shell: bash
         run: |
           set -euo pipefail
 
-          ./gradlew --no-daemon --stacktrace assembleDebug
+          APK="app/build/outputs/apk/debug/app-debug.apk"
 
-      - name: Verify APK output
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          APK_PATH="android/app/build/outputs/apk/debug/app-debug.apk"
-
-          if [[ ! -s "$APK_PATH" ]]; then
-            echo "::error::The build finished without producing a non-empty APK."
-            echo "Searching Android build outputs for diagnostics..."
-            find android -type f -path '*/build/outputs/*' -print || true
+          if [[ ! -s "$APK" ]]; then
+            echo "::error::APK was not generated."
+            find app/build/outputs -maxdepth 5 -type f || true
             exit 1
           fi
 
-          echo "APK successfully generated:"
-          ls -lh "$APK_PATH"
+          echo "APK generated:"
+          ls -lh "$APK"
 
-          sha256sum "$APK_PATH"
+          sha256sum "$APK"
 
-      - name: Upload DEHOUND APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: DEHOUND-debug-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: DEHOUND-native-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
