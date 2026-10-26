@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import ng.anonymousbeta.dehound.services.ModuleService
 import ng.anonymousbeta.dehound.updates.ReleaseInfo
@@ -128,10 +130,12 @@ class MainActivity : ComponentActivity() {
 
     private fun openBrowser(url: String) {
         try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-            startActivity(intent)
+            val uri = Uri.parse(url)
+            if (uri.scheme == "https" || uri.scheme == "http") {
+                startActivity(Intent(Intent.ACTION_VIEW, uri))
+            }
         } catch (_: Exception) {
-            // A missing browser must not crash DEHOUND.
+            // Do not crash if there is no browser or the URL is invalid.
         }
     }
 }
@@ -143,72 +147,119 @@ private data class ToolDefinition(
     val description: String,
     val inputLabel: String,
     val placeholder: String,
-    val icon: String
+    val icon: String,
+    val requiresInput: Boolean = true
 )
 
 private val tools = listOf(
     ToolDefinition(
-        "email",
-        "Email intelligence",
-        "IDENTITY",
-        "Check an address using the configured email intelligence provider.",
-        "Email address",
-        "name@example.com",
-        "@"
+        id = "email",
+        title = "Email Intelligence",
+        category = "IDENTITY",
+        description = "Check an email address using the configured intelligence provider.",
+        inputLabel = "Email address",
+        placeholder = "name@example.com",
+        icon = "@"
     ),
     ToolDefinition(
-        "phone",
-        "Nigerian number lookup",
-        "IDENTITY",
-        "Submit a Nigerian mobile number to the configured lookup provider.",
-        "Phone number",
-        "08012345678",
-        "TEL"
+        id = "phone",
+        title = "Nigerian Number Lookup",
+        category = "IDENTITY",
+        description = "Submit a Nigerian mobile number to the configured lookup provider.",
+        inputLabel = "Phone number",
+        placeholder = "08012345678",
+        icon = "TEL"
     ),
     ToolDefinition(
-        "threat",
-        "Threat scanner",
-        "THREAT INTELLIGENCE",
-        "Check a domain, URL, IP address or supported indicator.",
-        "Indicator",
-        "https://example.com",
-        "!"
+        id = "threat",
+        title = "Threat Scanner",
+        category = "THREAT INTELLIGENCE",
+        description = "Check a domain, URL, IP address or supported indicator.",
+        inputLabel = "Indicator",
+        placeholder = "https://example.com",
+        icon = "!"
     ),
     ToolDefinition(
-        "ip",
-        "Public IP address",
-        "NETWORK",
-        "Retrieve the public IP address observed by the IP provider.",
-        "",
-        "",
-        "IP"
+        id = "ip",
+        title = "Public IP Address",
+        category = "NETWORK",
+        description = "Retrieve the public IP address observed by the configured provider.",
+        inputLabel = "",
+        placeholder = "",
+        icon = "IP",
+        requiresInput = false
     ),
     ToolDefinition(
-        "username",
-        "Username research",
-        "IDENTITY",
-        "Prepare public profile links for manual verification.",
-        "Username",
-        "anonymous_beta",
-        "ID"
+        id = "username",
+        title = "Username Research",
+        category = "IDENTITY",
+        description = "Find candidate public profiles for manual verification.",
+        inputLabel = "Username",
+        placeholder = "anonymous_beta",
+        icon = "ID"
     ),
     ToolDefinition(
-        "page",
-        "Page inspector",
-        "WEB INTELLIGENCE",
-        "Inspect basic metadata from a public HTTPS page.",
-        "HTTPS page URL",
-        "https://example.com",
-        "WEB"
+        id = "page",
+        title = "Page Inspector",
+        category = "WEB INTELLIGENCE",
+        description = "Inspect basic metadata from a public website.",
+        inputLabel = "Website URL",
+        placeholder = "https://example.com",
+        icon = "WEB"
     ),
     ToolDefinition(
-        "research",
-        "Web research",
-        "RESEARCH",
-        "Search public sources in your browser.",
-        "Search query",
-        "Search public information...",
-        "Q"
+        id = "research",
+        title = "Web Research",
+        category = "RESEARCH",
+        description = "Search public sources in your browser.",
+        inputLabel = "Search query",
+        placeholder = "Search public information...",
+        icon = "Q"
+    ),
+    ToolDefinition(
+        id = "ping",
+        title = "Network Reachability",
+        category = "NETWORK",
+        description = "Check supported DNS/HTTP reachability and response timing. This is not necessarily an ICMP ping.",
+        inputLabel = "Host or website",
+        placeholder = "example.com",
+        icon = "NET"
+    ),
+    ToolDefinition(
+        id = "phishing",
+        title = "Phishing & URL Risk",
+        category = "THREAT INTELLIGENCE",
+        description = "Review URL characteristics for common phishing warning signs.",
+        inputLabel = "URL to analyze",
+        placeholder = "https://example.com/login",
+        icon = "URL"
+    ),
+    ToolDefinition(
+        id = "dns",
+        title = "Domain & DNS Intelligence",
+        category = "WEB INTELLIGENCE",
+        description = "Query supported public DNS records for a domain.",
+        inputLabel = "Domain name",
+        placeholder = "example.com",
+        icon = "DNS"
+    ),
+    ToolDefinition(
+        id = "tls",
+        title = "TLS & Security Headers",
+        category = "WEB INTELLIGENCE",
+        description = "Inspect HTTPS connectivity and supported response security headers.",
+        inputLabel = "HTTPS website",
+        placeholder = "https://example.com",
+        icon = "TLS"
+    ),
+    ToolDefinition(
+        id = "reputation",
+        title = "IP Intelligence",
+        category = "THREAT INTELLIGENCE",
+        description = "Retrieve supported IP metadata. Metadata is not the same as a threat-reputation verdict.",
+        inputLabel = "Public IP address",
+        placeholder = "8.8.8.8",
+        icon = "REP"
     )
 )
 
@@ -247,6 +298,8 @@ private fun DEHOUNDApp(
                 } else {
                     "No newer release was found. You may be using the latest version."
                 }
+            } catch (exception: CancellationException) {
+                throw exception
             } catch (exception: Exception) {
                 updateMessage = friendlyUpdateError(exception)
             } finally {
@@ -285,7 +338,7 @@ private fun DEHOUNDApp(
             item {
                 SectionHeading(
                     title = "TOOLS",
-                    subtitle = "Public-source research and indicator checks"
+                    subtitle = "${tools.size.toString().padStart(2, '0')} modules for public-source research and indicator checks"
                 )
             }
 
@@ -310,17 +363,29 @@ private fun DEHOUNDApp(
             }
 
             if (selectedTool != null) {
-                item {
+                item(key = "tool-runner-${selectedTool!!.id}") {
+                    val activeTool = selectedTool!!
+
                     ToolRunnerCard(
-                        tool = selectedTool!!,
+                        tool = activeTool,
                         input = input,
-                        onInputChange = { input = it },
+                        onInputChange = {
+                            input = it
+                            error = ""
+                        },
                         loading = loading,
                         result = result,
                         error = error,
                         onRun = {
-                            val tool = selectedTool
-                                ?: return@ToolRunnerCard
+                            val tool = selectedTool ?: return@ToolRunnerCard
+
+                            if (loading) return@ToolRunnerCard
+
+                            if (tool.requiresInput && input.isBlank()) {
+                                error = "Enter a value before running this check."
+                                result = ""
+                                return@ToolRunnerCard
+                            }
 
                             if (tool.id == "research") {
                                 if (input.isBlank()) {
@@ -334,12 +399,16 @@ private fun DEHOUNDApp(
                                 result = ""
                                 error = ""
 
+                                val submittedInput = input.trim()
+
                                 scope.launch {
                                     try {
                                         result = ModuleService().run(
                                             module = tool.id,
-                                            input = input.trim()
+                                            input = submittedInput
                                         )
+                                    } catch (exception: CancellationException) {
+                                        throw exception
                                     } catch (exception: Exception) {
                                         error = friendlyRequestError(exception)
                                     } finally {
@@ -385,6 +454,15 @@ private fun friendlyRequestError(exception: Exception): String {
         message.contains("SSL", ignoreCase = true) ||
             message.contains("certificate", ignoreCase = true) ->
             "A secure connection to the provider could not be established."
+
+        message.contains("HTTP 404", ignoreCase = true) ->
+            "The requested resource was not found by the provider."
+
+        message.contains("HTTP 429", ignoreCase = true) ->
+            "The provider rate-limited this request. Wait before trying again."
+
+        message.contains("HTTP 5", ignoreCase = true) ->
+            "The provider is temporarily unavailable. Try again later."
 
         message.isBlank() ->
             "The request could not be completed. Please try again."
@@ -489,7 +567,7 @@ private fun HeroCard(
     Card(
         colors = CardDefaults.cardColors(containerColor = Panel),
         shape = RoundedCornerShape(19.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderColor)
+        border = BorderStroke(1.dp, BorderColor)
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -522,7 +600,7 @@ private fun HeroCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                StatTile(Modifier.weight(1f), "07", "TOOLS")
+                StatTile(Modifier.weight(1f), tools.size.toString().padStart(2, '0'), "TOOLS")
                 StatTile(Modifier.weight(1f), "OSINT", "FOCUS")
                 StatTile(Modifier.weight(1f), "LIVE", "LOOKUPS")
             }
@@ -547,17 +625,13 @@ private fun HeroCard(
                         } else {
                             "SOFTWARE UPDATES"
                         },
-                        color = if (releaseInfo?.updateAvailable == true) {
-                            Accent
-                        } else {
-                            TextPrimary
-                        },
+                        color = if (releaseInfo?.updateAvailable == true) Accent else TextPrimary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
 
                     Text(
-                        "Check published GitHub releases",
+                        "Check published releases",
                         color = TextSecondary,
                         fontSize = 10.sp
                     )
@@ -586,11 +660,7 @@ private fun HeroCard(
 
             Text(
                 text = updateMessage,
-                color = if (updateMessage.startsWith("Update check failed")) {
-                    Danger
-                } else {
-                    TextSecondary
-                },
+                color = if (updateMessage.startsWith("Update check failed")) Danger else TextSecondary,
                 fontSize = 11.sp,
                 lineHeight = 16.sp
             )
@@ -605,8 +675,7 @@ private fun HeroCard(
 
                 TextButton(
                     onClick = {
-                        val destination = releaseInfo.apkUrl
-                            ?: releaseInfo.releaseUrl
+                        val destination = releaseInfo.apkUrl ?: releaseInfo.releaseUrl
                         onOpenWebsite(destination)
                     }
                 ) {
@@ -690,7 +759,7 @@ private fun ToolCard(
             containerColor = if (selected) PanelRaised else Panel
         ),
         shape = RoundedCornerShape(15.dp),
-        border = androidx.compose.foundation.BorderStroke(
+        border = BorderStroke(
             1.dp,
             if (selected) Accent else BorderColor
         )
@@ -770,7 +839,7 @@ private fun ToolRunnerCard(
     Card(
         colors = CardDefaults.cardColors(containerColor = Panel),
         shape = RoundedCornerShape(17.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Accent)
+        border = BorderStroke(1.dp, Accent)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -784,7 +853,7 @@ private fun ToolRunnerCard(
                 letterSpacing = 1.1.sp
             )
 
-            if (tool.id != "ip") {
+            if (tool.requiresInput) {
                 OutlinedTextField(
                     value = input,
                     onValueChange = onInputChange,
@@ -796,6 +865,7 @@ private fun ToolRunnerCard(
                         keyboardType = when (tool.id) {
                             "email" -> KeyboardType.Email
                             "phone" -> KeyboardType.Phone
+                            "username", "dns", "ping", "reputation" -> KeyboardType.Ascii
                             else -> KeyboardType.Uri
                         }
                     )
@@ -811,8 +881,7 @@ private fun ToolRunnerCard(
 
             Button(
                 onClick = onRun,
-                enabled = !loading &&
-                    (tool.id == "ip" || input.isNotBlank()),
+                enabled = !loading && (!tool.requiresInput || input.isNotBlank()),
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(11.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -830,7 +899,6 @@ private fun ToolRunnerCard(
                     )
 
                     Spacer(Modifier.width(8.dp))
-
                     Text("CONTACTING PROVIDER…")
                 } else {
                     Text("RUN CHECK", fontWeight = FontWeight.Bold)
@@ -856,9 +924,7 @@ private fun ToolRunnerCard(
 private fun IntelligenceResult(result: String) {
     val parsed = remember(result) {
         try {
-            val value = JSONTokener(result).nextValue()
-
-            when (value) {
+            when (val value = JSONTokener(result).nextValue()) {
                 is JSONObject, is JSONArray -> value
                 else -> null
             }
@@ -882,7 +948,7 @@ private fun IntelligenceResult(result: String) {
                 )
 
                 Text(
-                    "Provider response received",
+                    "Response received — verify findings",
                     color = TextSecondary,
                     fontSize = 10.sp
                 )
@@ -890,10 +956,7 @@ private fun IntelligenceResult(result: String) {
 
             Box(
                 modifier = Modifier
-                    .background(
-                        Success.copy(alpha = 0.12f),
-                        RoundedCornerShape(7.dp)
-                    )
+                    .background(Success.copy(alpha = 0.12f), RoundedCornerShape(7.dp))
                     .padding(horizontal = 8.dp, vertical = 5.dp)
             ) {
                 Text(
@@ -964,7 +1027,6 @@ private fun JsonObjectReport(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-
                     JsonObjectReport(value, depth + 1)
                 }
 
@@ -975,7 +1037,6 @@ private fun JsonObjectReport(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-
                     JsonArrayReport(value, depth + 1)
                 }
 
@@ -1079,6 +1140,9 @@ private fun readableLabel(key: String): String {
                 word.equals("ip", true) -> "IP"
                 word.equals("url", true) -> "URL"
                 word.equals("dns", true) -> "DNS"
+                word.equals("tls", true) -> "TLS"
+                word.equals("https", true) -> "HTTPS"
+                word.equals("http", true) -> "HTTP"
                 word.equals("email", true) -> "Email"
                 word.equals("api", true) -> "API"
                 word.equals("id", true) -> "ID"
@@ -1132,7 +1196,7 @@ private fun AboutCard() {
     Card(
         colors = CardDefaults.cardColors(containerColor = Panel),
         shape = RoundedCornerShape(16.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderColor)
+        border = BorderStroke(1.dp, BorderColor)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
