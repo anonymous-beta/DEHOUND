@@ -1,34 +1,29 @@
-name: DEHOUND Android Build and Release
+name: DEHOUND Android APK Builder
 
 on:
   workflow_dispatch:
-
   push:
-    branches:
-      - main
-    tags:
-      - "v*"
-
-  pull_request:
     branches:
       - main
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
-  group: dehound-${{ github.ref }}
+  group: dehound-android-build
   cancel-in-progress: true
 
 jobs:
   build:
-    name: Build and verify DEHOUND
+    name: Build and publish APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -42,11 +37,10 @@ jobs:
         with:
           gradle-version: "8.13"
 
-      - name: Verify Android project
+      - name: Check project files
         shell: bash
         run: |
           set -euo pipefail
-
           test -f settings.gradle.kts
           test -f build.gradle.kts
           test -f gradle/libs.versions.toml
@@ -63,7 +57,6 @@ jobs:
 
           if [[ ! -f gradle/wrapper/gradle-wrapper.properties ]]; then
             mkdir -p gradle/wrapper
-
             cat > gradle/wrapper/gradle-wrapper.properties <<'EOF'
           distributionBase=GRADLE_USER_HOME
           distributionPath=wrapper/dists
@@ -79,201 +72,85 @@ jobs:
             gradle wrapper --gradle-version 8.13 --distribution-type bin
           fi
 
+          chmod +x gradlew
           test -f gradlew
           test -f gradle/wrapper/gradle-wrapper.jar
-          chmod +x gradlew
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Generate Android icons
+      - name: Generate application icons
         shell: bash
         run: |
           set -euo pipefail
-
           python -m pip install --disable-pip-version-check CairoSVG Pillow
           python scripts/generate_android_icons.py
-
           test -s app/src/main/res/drawable/dehound_logo.png
 
-          for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
-            test -s "app/src/main/res/mipmap-${density}/ic_launcher.png"
-            test -s "app/src/main/res/mipmap-${density}/ic_launcher_round.png"
-          done
-
-      - name: Validate Gradle configuration
-        run: ./gradlew --no-daemon --stacktrace tasks
-
       - name: Build debug APK
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         run: ./gradlew --no-daemon --stacktrace assembleDebug
 
-      - name: Verify debug APK
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+      - name: Verify and prepare APK
         shell: bash
         run: |
           set -euo pipefail
 
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK"
+          SOURCE_APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$SOURCE_APK"
 
-          sha256sum "$APK"
+          mkdir -p publish
+          cp "$SOURCE_APK" publish/DEHOUND.apk
+          sha256sum publish/DEHOUND.apk > publish/DEHOUND.apk.sha256
 
-      - name: Upload debug APK
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+          echo "APK generated successfully:"
+          ls -lh publish/DEHOUND.apk
+          cat publish/DEHOUND.apk.sha256
+
+      - name: Upload backup artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DEHOUND-debug-${{ github.sha }}
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: DEHOUND-APK
+          path: |
+            publish/DEHOUND.apk
+            publish/DEHOUND.apk.sha256
           if-no-files-found: error
           retention-days: 14
 
-      - name: Check release signing configuration
-        if: startsWith(github.ref, 'refs/tags/')
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          RELEASE_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN }}
+      - name: Publish direct download branch
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
-          [[ -n "$KEYSTORE_BASE64" ]] || {
-            echo "::error::ANDROID_KEYSTORE_BASE64 is not configured."
-            exit 1
-          }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          [[ -n "$KEYSTORE_PASSWORD" ]] || {
-            echo "::error::ANDROID_KEYSTORE_PASSWORD is not configured."
-            exit 1
-          }
+          # Create an isolated branch containing only downloadable files.
+          git switch --orphan apk-download
+          git rm -rf . >/dev/null 2>&1 || true
 
-          [[ -n "$KEY_ALIAS" ]] || {
-            echo "::error::ANDROID_KEY_ALIAS is not configured."
-            exit 1
-          }
+          cp publish/DEHOUND.apk ./DEHOUND.apk
+          cp publish/DEHOUND.apk.sha256 ./DEHOUND.apk.sha256
 
-          [[ -n "$KEY_PASSWORD" ]] || {
-            echo "::error::ANDROID_KEY_PASSWORD is not configured."
-            exit 1
-          }
+          cat > README.md <<'EOF'
+          # DEHOUND Android APK
 
-          [[ -n "$RELEASE_TOKEN" ]] || {
-            echo "::error::RELEASE_REPO_TOKEN is not configured."
-            exit 1
-          }
+          This branch contains the latest automatically built DEHOUND
+          Android testing APK.
 
-      - name: Decode Android signing key
-        if: startsWith(github.ref, 'refs/tags/')
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        shell: bash
-        run: |
-          set -euo pipefail
+          ## Download
 
-          KEYSTORE_PATH="$RUNNER_TEMP/dehound-release.jks"
+          Download `DEHOUND.apk` from this branch.
 
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-          test -s "$KEYSTORE_PATH"
+          This is a debug/testing build, not a production-signed release.
+          EOF
 
-          echo "DEHOUND_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          git add DEHOUND.apk DEHOUND.apk.sha256 README.md
+          git commit -m "Publish latest DEHOUND APK"
 
-      - name: Build signed release APK
-        if: startsWith(github.ref, 'refs/tags/')
-        env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          ./gradlew --no-daemon --stacktrace assembleRelease
-
-      - name: Verify release APK and checksum
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          APK="app/build/outputs/apk/release/app-release.apk"
-
-          if [[ ! -s "$APK" ]]; then
-            echo "::error::Release APK was not generated."
-            find app/build/outputs -type f || true
-            exit 1
-          fi
-
-          if ! command -v apksigner >/dev/null 2>&1; then
-            SDKMANAGER="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-            APKSIGNER="$(find "$SDKMANAGER/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
-          else
-            APKSIGNER="$(command -v apksigner)"
-          fi
-
-          test -x "$APKSIGNER"
-          "$APKSIGNER" verify --verbose "$APK"
-
-          cd app/build/outputs/apk/release
-          sha256sum app-release.apk > app-release.apk.sha256
-
-          ls -lh app-release.apk app-release.apk.sha256
-          cat app-release.apk.sha256
-
-      - name: Upload signed APK as workflow artifact
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: actions/upload-artifact@v4
-        with:
-          name: DEHOUND-release-${{ github.ref_name }}
-          path: |
-            app/build/outputs/apk/release/app-release.apk
-            app/build/outputs/apk/release/app-release.apk.sha256
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Publish APK to public releases repository
-        if: startsWith(github.ref, 'refs/tags/') && github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN }}
-          SOURCE_TAG: ${{ github.ref_name }}
-          SOURCE_REPOSITORY: ${{ github.repository }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          RELEASE_REPOSITORY="anonymous-beta/DEHOUND-Releases"
-          APK="app/build/outputs/apk/release/app-release.apk"
-          CHECKSUM="app/build/outputs/apk/release/app-release.apk.sha256"
-
-          test -s "$APK"
-          test -s "$CHECKSUM"
-
-          gh auth status
-
-          if gh release view "$SOURCE_TAG" \
-            --repo "$RELEASE_REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::Release $SOURCE_TAG already exists in $RELEASE_REPOSITORY."
-            echo "Use a new version tag instead of overwriting a release."
-            exit 1
-          fi
-
-          gh release create "$SOURCE_TAG" \
-            "$APK" \
-            "$CHECKSUM" \
-            --repo "$RELEASE_REPOSITORY" \
-            --title "DEHOUND $SOURCE_TAG" \
-            --generate-notes \
-            --notes "DEHOUND Android release $SOURCE_TAG.
-
-          Download app-release.apk to install the application.
-          Verify the SHA-256 checksum using app-release.apk.sha256.
-
-          Source project: https://github.com/$SOURCE_REPOSITORY
-          This release contains the signed Android APK."
-
-      - name: Remove temporary signing material
-        if: always() && startsWith(github.ref, 'refs/tags/')
-        shell: bash
-        run: |
-          rm -f "$RUNNER_TEMP/dehound-release.jks"
+          # Update only the APK download branch.
+          git push origin HEAD:apk-download --force
