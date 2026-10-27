@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
                 startActivity(Intent(Intent.ACTION_VIEW, uri))
             }
         } catch (_: Exception) {
-            // Do not crash if there is no browser or the URL is invalid.
+            // Avoid crashing if no browser is available or the URL is invalid.
         }
     }
 }
@@ -166,9 +166,18 @@ private val tools = listOf(
         title = "Nigerian Number Lookup",
         category = "IDENTITY",
         description = "Submit a Nigerian mobile number to the configured lookup provider.",
-        inputLabel = "Phone number",
+        inputLabel = "Nigerian phone number",
         placeholder = "08012345678",
         icon = "TEL"
+    ),
+    ToolDefinition(
+        id = "global_number",
+        title = "Global Number Search",
+        category = "INTERNATIONAL IDENTITY",
+        description = "Inspect international phone-number formatting and numbering-plan metadata. This does not reveal private subscriber identity or location.",
+        inputLabel = "International phone number",
+        placeholder = "+2348012345678",
+        icon = "INTL"
     ),
     ToolDefinition(
         id = "threat",
@@ -372,6 +381,7 @@ private fun DEHOUNDApp(
                         onInputChange = {
                             input = it
                             error = ""
+                            result = ""
                         },
                         loading = loading,
                         result = result,
@@ -600,7 +610,11 @@ private fun HeroCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                StatTile(Modifier.weight(1f), tools.size.toString().padStart(2, '0'), "TOOLS")
+                StatTile(
+                    Modifier.weight(1f),
+                    tools.size.toString().padStart(2, '0'),
+                    "TOOLS"
+                )
                 StatTile(Modifier.weight(1f), "OSINT", "FOCUS")
                 StatTile(Modifier.weight(1f), "LIVE", "LOOKUPS")
             }
@@ -660,7 +674,11 @@ private fun HeroCard(
 
             Text(
                 text = updateMessage,
-                color = if (updateMessage.startsWith("Update check failed")) Danger else TextSecondary,
+                color = if (updateMessage.startsWith("Update check failed")) {
+                    Danger
+                } else {
+                    TextSecondary
+                },
                 fontSize = 11.sp,
                 lineHeight = 16.sp
             )
@@ -864,12 +882,21 @@ private fun ToolRunnerCard(
                     keyboardOptions = KeyboardOptions(
                         keyboardType = when (tool.id) {
                             "email" -> KeyboardType.Email
-                            "phone" -> KeyboardType.Phone
+                            "phone", "global_number" -> KeyboardType.Phone
                             "username", "dns", "ping", "reputation" -> KeyboardType.Ascii
                             else -> KeyboardType.Uri
                         }
                     )
                 )
+
+                if (tool.id == "global_number") {
+                    Text(
+                        "Use the international format with a country calling code, such as +2348012345678. Numbering metadata cannot confirm who owns a number.",
+                        color = TextSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp
+                    )
+                }
             } else {
                 Text(
                     "No input is required. The service will return the public IP address it sees for this connection.",
@@ -897,7 +924,6 @@ private fun ToolRunnerCard(
                         strokeWidth = 2.dp,
                         color = Background
                     )
-
                     Spacer(Modifier.width(8.dp))
                     Text("CONTACTING PROVIDER…")
                 } else {
@@ -956,7 +982,10 @@ private fun IntelligenceResult(result: String) {
 
             Box(
                 modifier = Modifier
-                    .background(Success.copy(alpha = 0.12f), RoundedCornerShape(7.dp))
+                    .background(
+                        Success.copy(alpha = 0.12f),
+                        RoundedCornerShape(7.dp)
+                    )
                     .padding(horizontal = 8.dp, vertical = 5.dp)
             ) {
                 Text(
@@ -979,7 +1008,7 @@ private fun IntelligenceResult(result: String) {
         }
 
         Text(
-            "Provider results may be incomplete. Verify important findings independently.",
+            "Provider results may be incomplete. Verify findings independently.",
             color = TextSecondary,
             fontSize = 10.sp,
             lineHeight = 15.sp
