@@ -1,3 +1,4 @@
+
 import org.gradle.api.GradleException
 
 plugins {
@@ -113,6 +114,9 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
+
+    // Offline international phone-number parsing and numbering-plan metadata.
+    implementation("com.googlecode.libphonenumber:libphonenumber:8.13.55")
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
